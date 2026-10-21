@@ -231,7 +231,7 @@ interface Unlocks {
 type Data = Record<string, unknown> & Unlocks;
 const STARTER_OFFER = 10;
 /** Accounts (lower-case usernames) that play every hero, new ones included (user request 2026-10-06). */
-const ALL_HEROES_ACCOUNTS = ["jedie", "naju", "ptc_tong"];
+const ALL_HEROES_ACCOUNTS = ["jedie", "naju", "ptc_tong", "kaotom"];
 /** The game's owner (user request 2026-10-10: see the list of every account). */
 const OWNER_ACCOUNTS = ["jedie"];
 const STARTER_PICKS = 3;
