@@ -7,6 +7,7 @@ import { HEROES, HERO_CLASSES, HERO_IDS, HeroId, RANKED_CODE, StageId, heroClass
 import { heroPortrait, paintPortrait } from "./heroArt";
 import { showHeroInfo } from "./heroInfo";
 import { AttackMode, attackMode, setAttackMode } from "./settings";
+import { showLayoutEditor } from "./touchLayout";
 import { isOwner, listAccounts } from "./account";
 import { audioLevels, setAudioLevels, uiClick } from "./audio";
 import { heroMastery, loadProfile, masteryColor, wearTitle } from "./profile";
@@ -419,6 +420,21 @@ export class Home {
     );
     box.querySelectorAll<HTMLElement>(".lbl").forEach((l) => (l.style.cursor = "pointer"));
     show(attackMode());
+    // CUSTOMIZE: drag the touch buttons (skills, sword, dash) to where you want them.
+    const lay = document.createElement("div");
+    lay.innerHTML = `<h3>BUTTON LAYOUT</h3><p>Move the skill, attack and dash buttons on the screen.</p>`;
+    lay.style.cssText = "display:flex;flex-direction:column;gap:8px";
+    const custom = document.createElement("button");
+    custom.type = "button";
+    custom.className = "hm-btn";
+    custom.textContent = "CUSTOMIZE";
+    custom.style.cssText = "align-self:flex-start;font:inherit;font-size:11px;padding:10px 16px;border:2px solid #fff;border-radius:6px;background:#2f6cbf;color:#fff;cursor:pointer";
+    custom.addEventListener("click", () => {
+      uiClick();
+      showLayoutEditor();
+    });
+    lay.append(custom);
+    box.append(lay);
     // Sound: music and effects volume, kept on this device.
     const sound = document.createElement("div");
     sound.innerHTML = `<h3>SOUND</h3>`;

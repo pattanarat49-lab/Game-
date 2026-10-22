@@ -76,7 +76,7 @@ export class TutorialView {
           ...(e ? [{ title: "SKILL 2", text: `Now do the same with the <b>${e}</b> button: hold, drag to aim, let go.`, done: (m: any) => m.skill2Cooldown > 0 }] : []),
           {
             title: "DASH",
-            text: "Push the <b>left stick</b> the way you want to go, then <b>let go of it</b> while it is still pushed: your hero dashes that way. Dashing gets you out of danger fast.",
+            text: "Push the <b>left stick</b> the way you want to go and tap the blue <b>DASH</b> button: your hero dashes that way. Dashing gets you out of danger fast.",
             done: (m: any) => m.dashCooldown > 0,
           },
         ]

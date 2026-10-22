@@ -3,6 +3,7 @@ import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
 import { HudScene } from "./scenes/HudScene";
 import { isTouchDevice } from "./touch";
+import { gameSize } from "./touchLayout";
 import { HERO_IDS, HeroId, StageId } from "../../shared/game";
 import { accountData, currentAccount, onAccountChange, restoreSession, saveAccountData, signIn, signOut, signUp } from "./account";
 import { deviceStats } from "./stats";
@@ -179,21 +180,6 @@ async function startGame(stage: StageId, solo: boolean, code: string, roomId = "
 }
 
 /** On phones, go fullscreen and lock to landscape where the browser allows it. */
-/**
- * The game's size in game pixels, shaped like the screen (always landscape) so nothing is letterboxed:
- * phones keep a 440-pixel-tall view, tablets and squarer screens get a taller one (iPad 4:3 included), never narrower than 1000.
- */
-function gameSize(touch: boolean): { width: number; height: number } {
-  const vw = visualViewport?.width ?? innerWidth;
-  const vh = visualViewport?.height ?? innerHeight;
-  const aspect = Math.max(vw, vh) / Math.max(1, Math.min(vw, vh));
-  let height = touch ? 440 : 600;
-  let width = Math.round(height * aspect);
-  if (width < 1000) [width, height] = [1000, Math.round(1000 / aspect)]; // wide enough for the HUD's top row
-  if (width > 1300) [width, height] = [1300, Math.max(360, Math.round(1300 / aspect))];
-  return { width, height };
-}
-
 /** The screen changed shape (turned, went fullscreen, the browser bar hid): reshape the game to fill it again. */
 let fitListener: (() => void) | undefined;
 function fitGameToScreen(g: Phaser.Game, touch: boolean) {

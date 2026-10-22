@@ -1,12 +1,14 @@
 import Phaser from "phaser";
 import { attackMode } from "./settings";
+import { touchLayout } from "./touchLayout";
 
 /**
  * Twin-stick touch controls for phones and tablets.
  * Left half of the screen: floating joystick to move.
  * Right half: floating joystick to aim; your hero attacks in that direction while it is held.
  * When only the left stick is used, your hero faces (and aims) where you walk.
- * Letting go of the move stick while it is pushed dashes that way (there is no dash button).
+ * The blue DASH button under the skill buttons dashes the way the move stick points (or the way you aim when standing).
+ * Every button can be moved: SETTING > CUSTOMIZE (touchLayout.ts).
  * Buttons in the bottom-right corner: the hero's skill, and a second skill if the hero has one.
  * Under them sits the attack button (a pixel sword). In the DEFAULT attack mode (see settings.ts) it is a plain
  * button that aims at the closest foe by itself, and the right half of the screen has no aim stick. In ADVANCE
@@ -78,9 +80,9 @@ export class TouchControls {
   aimReach = 1;
   /** After a dragged skill is released, its direction holds until the cast has gone out. */
   private aimLockUntil = 0;
-  /** Releasing the move stick dashes the way it was pushed: the dash input stays on until then. */
+  /** The blue DASH button: a tap sends the dash input for a moment. */
+  readonly dashButton: Button;
   private dashUntil = 0;
-  private dashAngle = 0;
 
   /** Where to drop a held skill to call it off. */
   readonly cancelSpot: { x: number; y: number; r: number };
@@ -89,6 +91,7 @@ export class TouchControls {
   private labels: Phaser.GameObjects.Text[] = [];
   /** The seconds left on each skill button while it cools down. */
   private cdTexts: Phaser.GameObjects.Text[] = [];
+  private dashLabel: Phaser.GameObjects.Text;
 
   constructor(
     private scene: Phaser.Scene,
@@ -99,13 +102,15 @@ export class TouchControls {
     this.noSkill = !skillName;
     const { width, height } = scene.scale;
     const button = (x: number, y: number, r: number, label: string): Button => ({ x, y, r, label, pointerId: null, dragX: 0, dragY: 0, castUntil: 0, overCancel: false });
-    // DEFAULT mode's sword button is 1.5x bigger (user request), so it sits lower right and the skills move up.
-    const big = !this.advanced;
-    // ADVANCE mode's attack stick is 2x bigger (user request 2026-10-08), so the skills sit higher above it.
-    this.skillButton = button(width - 62, height - (big ? 205 : 240), 40, skillName);
-    if (skill2Name) this.skill2Button = button(width - (big ? 172 : 202), height - (big ? 192 : 214), 36, skill2Name);
-    this.attackButton = big ? button(width - 92, height - 80, 69, "") : button(width - 112, height - 102, ATTACK_R, "");
-    this.cancelSpot = { x: width - 62, y: Math.max(60, height - 330), r: 34 };
+    // The spots come from touchLayout: the standard corner layout, or where the player moved each button.
+    const at = touchLayout(width, height, this.advanced);
+    this.skillButton = button(at.skill.x, at.skill.y, at.skill.r, skillName);
+    if (skill2Name) this.skill2Button = button(at.skill2.x, at.skill2.y, at.skill2.r, skill2Name);
+    this.attackButton = button(at.attack.x, at.attack.y, at.attack.r, "");
+    this.dashButton = button(at.dash.x, at.dash.y, at.dash.r, "DASH");
+    // CANCEL sits above the first skill button (below it when the button is near the top).
+    const cy = at.skill.y - 125 >= 40 ? at.skill.y - 125 : at.skill.y + 125;
+    this.cancelSpot = { x: at.skill.x, y: cy, r: 34 };
     this.gfx = scene.add.graphics().setDepth(100);
     this.cancelLabel = scene.add
       .text(this.cancelSpot.x, this.cancelSpot.y, "CANCEL", { fontFamily: '"Press Start 2P", monospace', fontSize: "8px", color: "#ffffff" })
@@ -121,6 +126,7 @@ export class TouchControls {
       );
     }
 
+    this.dashLabel = scene.add.text(this.dashButton.x, this.dashButton.y, "DASH", { fontFamily: '"Press Start 2P", monospace', fontSize: "8px", color: "#ffffff" }).setOrigin(0.5).setDepth(101);
     for (let i = 0; i < 2; i++)
       this.cdTexts.push(
         scene.add.text(0, 0, "", { fontFamily: '"Press Start 2P", monospace', fontSize: "18px", color: "#ffffff", stroke: "#000000", strokeThickness: 5 }).setOrigin(0.5).setDepth(102).setVisible(false),
@@ -177,10 +183,7 @@ export class TouchControls {
 
   /** Movement as keyboard-style booleans, matching PlayerInput. */
   get directions() {
-    // While a release-dash goes out, keep pointing the way the stick was pushed.
-    const dashing = this.dashing && this.move.pointerId === null;
-    const dx = dashing ? Math.cos(this.dashAngle) : this.move.dx;
-    const dy = dashing ? Math.sin(this.dashAngle) : this.move.dy;
+    const { dx, dy } = this.move;
     const active = Math.hypot(dx, dy) > DEADZONE;
     return {
       left: active && dx < -0.38,
@@ -196,6 +199,12 @@ export class TouchControls {
 
   private onDown(p: Phaser.Input.Pointer) {
     if (!p.wasTouch) return;
+    const d = this.dashButton;
+    if (Math.hypot(p.x - d.x, p.y - d.y) < d.r + 8) {
+      d.pointerId = p.id;
+      this.dashUntil = performance.now() + CAST_PULSE_MS;
+      return;
+    }
     const button = this.hitButton(p);
     if (button) {
       button.pointerId = p.id;
@@ -271,6 +280,7 @@ export class TouchControls {
   }
 
   private onUp(p: Phaser.Input.Pointer) {
+    if (this.dashButton.pointerId === p.id) this.dashButton.pointerId = null;
     const a = this.attackButton;
     if (a.pointerId === p.id) {
       a.pointerId = null;
@@ -279,10 +289,6 @@ export class TouchControls {
     }
     for (const stick of [this.move, this.aim]) {
       if (stick.pointerId === p.id) {
-        if (stick === this.move && Math.hypot(stick.dx, stick.dy) > DEADZONE) {
-          this.dashUntil = performance.now() + CAST_PULSE_MS;
-          this.dashAngle = Math.atan2(stick.dy, stick.dx);
-        }
         stick.pointerId = null;
         stick.dx = 0;
         stick.dy = 0;
@@ -314,9 +320,7 @@ export class TouchControls {
     for (const stick of [this.move, this.aim]) {
       if (stick.pointerId === null) continue;
       g.fillStyle(0xffffff, 0.12).fillCircle(stick.baseX, stick.baseY, STICK_RADIUS);
-      // The move stick's rim glows orange when letting go would dash.
-      const dashRim = stick === this.move && dashReady >= 1;
-      g.lineStyle(2, dashRim ? 0xf07a22 : 0xffffff, dashRim ? 0.8 : 0.35).strokeCircle(stick.baseX, stick.baseY, STICK_RADIUS);
+      g.lineStyle(2, 0xffffff, 0.35).strokeCircle(stick.baseX, stick.baseY, STICK_RADIUS);
       const color = stick === this.aim ? 0xffd23f : 0xffffff;
       g.fillStyle(color, 0.6).fillCircle(
         stick.baseX + stick.dx * STICK_RADIUS,
@@ -365,6 +369,17 @@ export class TouchControls {
       }
     }
     this.drawAttack(g);
+    this.drawDash(g, dashReady);
+  }
+
+  /** The blue DASH button: bright when ready, a dark wedge while it cools down. */
+  private drawDash(g: Phaser.GameObjects.Graphics, ready: number) {
+    const d = this.dashButton;
+    const pressed = d.pointerId !== null;
+    g.fillStyle(ready >= 1 ? 0x2f8cff : 0x1a2a40, pressed ? 0.95 : ready >= 1 ? 0.7 : 0.8).fillCircle(d.x, d.y, pressed ? d.r - 3 : d.r);
+    if (ready < 1) g.fillStyle(0x000000, 0.5).slice(d.x, d.y, d.r, -Math.PI / 2 + Math.PI * 2 * Math.max(0, ready), Math.PI * 1.5, false).fillPath();
+    g.lineStyle(3, ready >= 1 ? 0x9fd4ff : 0x4a6a8a, 1).strokeCircle(d.x, d.y, d.r);
+    this.dashLabel.setAlpha(ready >= 1 ? 1 : 0.45);
   }
 
   /** The attack stick: a dark circle with a pixel sword on the knob, which follows the finger. */
