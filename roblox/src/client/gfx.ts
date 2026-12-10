@@ -1,6 +1,6 @@
 // A small stand-in for Phaser's Graphics, so the web game's effect drawing can be ported almost
 // line for line: circles, rings, lines, filled polygons (scanline-filled) and pie slices, drawn
-// with pooled Frames on one flat, always-on-top SurfaceGui that covers the camera's view.
+// with pooled Frames on one flat, flat SurfaceGui that covers the camera's view.
 // Coordinates are world pixels, like the web game's. Call begin() each frame, draw, then end().
 
 import { S } from "./sprites";
@@ -25,7 +25,8 @@ export class Gfx {
 	private stroke = { w: 1, c: new Color3(1, 1, 1), a: 1 };
 	private path: Pt[] = [];
 
-	constructor(parent: Instance) {
+	/** `height`: studs above the floor (higher = drawn over heroes). */
+	constructor(parent: Instance, private height = 0.02) {
 		const p = new Instance("Part");
 		p.Anchored = true;
 		p.CanCollide = false;
@@ -39,7 +40,7 @@ export class Gfx {
 		const g = new Instance("SurfaceGui");
 		g.Face = Enum.NormalId.Front;
 		g.LightInfluence = 0;
-		g.AlwaysOnTop = true;
+		// (AlwaysOnTop GUIs in Workspace do not show in every Studio: the height orders it instead.)
 		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud;
 		g.PixelsPerStud = K / S;
 		g.Adornee = p;
@@ -53,7 +54,7 @@ export class Gfx {
 		this.oy = y;
 		this.part.Size = new Vector3(w * S, h * S, 0.05);
 		// Lying flat, face up, GUI x east and y south (see ground.ts).
-		this.part.CFrame = CFrame.fromMatrix(new Vector3((x + w / 2) * S, 0.02, (y + h / 2) * S), new Vector3(-1, 0, 0), new Vector3(0, 0, -1));
+		this.part.CFrame = CFrame.fromMatrix(new Vector3((x + w / 2) * S, this.height, (y + h / 2) * S), new Vector3(-1, 0, 0), new Vector3(0, 0, -1));
 		this.used = { rect: 0, round: 0, ring: 0 };
 	}
 

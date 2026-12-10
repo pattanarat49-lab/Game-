@@ -1,7 +1,7 @@
 // Attack, skill, dash and hit effects, ported from the web game (GameScene.playAttack /
 // drawEffects, heroFx.ts): each hero's coloured flash and sparks, the user's sword slash and
 // dash burst frames, and the drawn wind slashes, punch gusts, shock rings and bolts.
-// Pictures are BillboardGuis on attachments (always on top); shapes go through Gfx.
+// Pictures are BillboardGuis on attachments (raised over the heroes); shapes go through Gfx.
 
 import { FX_ALPHA_LEVELS, FX_ART } from "shared/fxart";
 import { heroOf } from "shared/gen/game";
@@ -171,6 +171,8 @@ interface Fx {
 }
 
 const ease = (v: number) => 1 - (1 - v) * (1 - v);
+/** Studs above the floor for effects: over the heroes (they stand at most ~1.5 up). */
+const FX_HEIGHT = 2;
 
 /** A zone's colour: the one written in its kind ("fxo:orb:ff8800:4"), or one made up from the name. */
 function zoneColor(kind: string): number {
@@ -183,6 +185,8 @@ function zoneColor(kind: string): number {
 export class Effects {
 	private anchor: Part;
 	private gfx: Gfx;
+	/** The floor layer: skill zones, under the heroes. */
+	private floor: Gfx;
 	private flashes: Flash[] = [];
 	private seqs: FrameSeq[] = [];
 	private fx: Fx[] = [];
@@ -203,24 +207,25 @@ export class Effects {
 		a.Name = "EffectAnchor";
 		a.Parent = parent;
 		this.anchor = a;
-		this.gfx = new Gfx(parent);
+		this.gfx = new Gfx(parent, FX_HEIGHT);
+		this.floor = new Gfx(parent, 0.02);
 	}
 
 	destroy() {
 		this.anchor.Destroy();
 		this.gfx.destroy();
+		this.floor.destroy();
 	}
 
 	private attach(x: number, y: number): Attachment {
 		const att = new Instance("Attachment");
-		att.Position = new Vector3(x * S, 1.5, y * S);
+		att.Position = new Vector3(x * S, FX_HEIGHT, y * S);
 		att.Parent = this.anchor;
 		return att;
 	}
 
 	private billboard(att: Attachment, w: number, h: number): BillboardGui {
 		const gui = new Instance("BillboardGui");
-		gui.AlwaysOnTop = true;
 		gui.LightInfluence = 0;
 		gui.ClipsDescendants = false;
 		gui.Size = UDim2.fromScale(w * S, h * S);
@@ -379,7 +384,7 @@ export class Effects {
 			const e = 1 - (1 - t) ** 3; // Cubic.easeOut
 			const sc = f.scale + (f.to - f.scale) * e;
 			f.gui.Size = UDim2.fromScale(f.w * sc * S, f.h * sc * S);
-			f.att.Position = new Vector3((f.x + f.dx * e) * S, 1.5, (f.y + f.dy * e) * S);
+			f.att.Position = new Vector3((f.x + f.dx * e) * S, FX_HEIGHT, (f.y + f.dy * e) * S);
 			f.holder.Rotation = math.deg(f.rot + f.spin * e);
 			// Alpha: Quad.easeIn to 0 (updated in steps, it touches every Frame).
 			const a = math.floor(f.alpha * (1 - t * t) * 8) / 8;
@@ -406,7 +411,10 @@ export class Effects {
 			e.age += dt;
 			if (e.age >= e.life) this.fx.remove(i);
 		}
-		for (const z of this.zones) this.drawZone(g, z);
+		const fl = this.floor;
+		fl.begin(view[0], view[1], view[2], view[3]);
+		for (const z of this.zones) this.drawZone(fl, z);
+		fl.end();
 		for (const e of this.fx) this.draw(g, e, e.age / e.life);
 		g.end();
 	}
