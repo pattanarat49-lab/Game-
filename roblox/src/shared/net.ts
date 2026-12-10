@@ -34,9 +34,11 @@ export const P = {
 	skill2Seq: 20, stun: 21, mode: 22, buff: 23, active2: 24, shield: 25, color: 26, power: 27,
 	// For the own hero's movement prediction (as the web client does it).
 	warp: 28, big: 29, slow: 30, slowPct: 31, root: 32, kbSeq: 33, kbx: 34, kby: 35, latch: 36, taunt: 37,
+	// For the web game's effect code (webfx.ts).
+	titan: 38, domain: 39,
 } as const;
 export const FLAG = { dead: 1, dashing: 2, ready: 4, vanish: 8, late: 16, barrier: 32, stand: 64 } as const;
-export const E = { id: 0, kind: 1, x: 2, y: 3, hp: 4, maxHp: 5, beamState: 6, beamAngle: 7, hitFlash: 8 } as const;
+export const E = { id: 0, kind: 1, x: 2, y: 3, hp: 4, maxHp: 5, beamState: 6, beamAngle: 7, hitFlash: 8, stun: 9 } as const;
 export const B = { id: 0, kind: 1, x: 2, y: 3, vx: 4, vy: 5, hostile: 6 } as const;
 export const Z = { id: 0, kind: 1, x: 2, y: 3, radius: 4, life: 5, maxLife: 6 } as const;
 

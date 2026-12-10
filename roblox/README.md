@@ -16,7 +16,19 @@ simulation) is **compiled** to Luau instead of rewritten:
    `npm install` in `../client` and Playwright) and turns them into one-colour rectangles
    (`tools/embed-grounds.mjs`), drawn as Frames on flat SurfaceGuis. Output:
    `src/shared/grounds.ts`, kept in git so a normal build needs no browser.
-4. [roblox-ts](https://roblox-ts.com) compiles everything to Luau in `out/`, and
+4. Effects: `tools/port-web.mjs` copies the web client's own effect code out of
+   `client/src/scenes/GameScene.ts` (playAttack, playSkillEffect, drawEffects, drawZones,
+   syncBullets and every helper they call), `client/src/fx.ts` and `client/src/heroFx.ts`,
+   and port-shared rewrites it like the shared code (`src/shared/gen/web_*.ts`). It runs
+   on a Phaser stand-in, `src/shared/webphaser.ts` (types in `tools/web/phaser.ts`):
+   images are BillboardGuis made of Frames, Graphics are `src/shared/gfx.ts` layers, plus
+   tweens, timers, sparks, camera shake and flash. `src/client/webfx.ts` feeds it the state.
+   The web game's textures (shots, effect pictures, the user's GIF frames) are rendered by
+   `npm run textures` (`tools/render-textures.mjs` runs the real BootScene in headless
+   Chromium; `tools/embed-textures.mjs` makes pixel runs) into `src/shared/textures.ts`,
+   kept in git. `tools/kinds.json` (from `npx tsx tools/collect-kinds.ts`) lists the shot
+   and zone kinds each hero makes.
+5. [roblox-ts](https://roblox-ts.com) compiles everything to Luau in `out/`, and
    [Rojo](https://rojo.space) builds the place file.
 
 Change the game in `../shared` as usual, then rebuild: Roblox gets the same change.
@@ -65,6 +77,7 @@ lune run test/headless.luau fuzz          # every hero plays 25 s of random inpu
 lune run test/headless.luau fuzz pvp v    # one mode, one line per hero
 lune run test/headless.luau server        # the Roblox server script with fake services
 lune run test/headless.luau client        # menu + every mode rendered with fake instances
+lune run test/headless.luau client fx     # ...then every hero attacks and casts in a Bot Duel
 npx tsx test/crosscheck.ts duel > js.txt  # the same games with the original TypeScript
 ```
 
@@ -73,7 +86,5 @@ tick for tick (only last-digit floating point noise can differ after many second
 
 ## Known limits (first version)
 
-- Heroes are their real pixel pictures; monsters, shots and skill effects are simple
-  shapes and colours (the web game's hand-drawn effects are not ported yet).
-- No client-side prediction yet: your own hero moves ~0.1 s after the key press.
+- Monsters are plain shapes. Additive blending is approximated (pictures lit toward white).
 - No accounts, unlocks, ranked or open world on Roblox yet.

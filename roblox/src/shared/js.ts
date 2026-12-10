@@ -224,6 +224,18 @@ export const JS = {
 		return t === "nil" ? "undefined" : t === "table" ? "object" : t;
 	},
 	isNaN: (v: number) => v !== v,
+	parseInt: (v: unknown, radix = 10): number => {
+		const t = tostring(v);
+		const pat = radix === 16 ? "^%s*([-+]?)0?[xX]?(%x+)" : "^%s*([-+]?)(%d+)";
+		const [sign, digits] = t.match(pat) as LuaTuple<[string?, string?]>;
+		if (digits === undefined) return 0 / 0;
+		const n = tonumber(digits, radix) ?? 0 / 0;
+		return sign === "-" ? -n : n;
+	},
+	parseFloat: (v: unknown): number => {
+		const [m] = tostring(v).match("^%s*([-+]?%d*%.?%d+[eE]?[-+]?%d*)");
+		return tonumber(m) ?? 0 / 0;
+	},
 	arrayFrom: <T extends defined>(x: ReadonlyArray<T> | JSSet<T>, fn?: (v: T, i: number) => T) => {
 		const arr = x instanceof JSSet ? x.values() : [...(x as ReadonlyArray<T>)];
 		return fn ? arr.map((v, i) => fn(v, i)) : arr;

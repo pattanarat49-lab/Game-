@@ -94,7 +94,7 @@ end
 local shared = ReplicatedStorage.Riftborn
 local TS = fakeRequire(ReplicatedStorage.rbxts_include.RuntimeLib)
 _G.__EXTRA = {}
-_G.__TEST = { scan = scan, R = robloxLib, TS = TS, shared = shared, require = fakeRequire, ROOT = ROOT, services = services, node = node, fs = fs,
+_G.__TEST = { scan = scan, R = robloxLib, serde = serde, TS = TS, shared = shared, require = fakeRequire, ROOT = ROOT, services = services, node = node, fs = fs,
 	load = function(path)
 		local m = node(path, nil, nil, "ModuleScript")
 		m._file = path

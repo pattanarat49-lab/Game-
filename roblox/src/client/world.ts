@@ -8,7 +8,7 @@ import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, 
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot } from "shared/net";
 import { buildGround, hasGround } from "./ground";
-import { Effects } from "./effects";
+import { WebFx } from "./webfx";
 import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
 /** How long a basic attack's swing lasts (web SWING_TIME). */
@@ -157,11 +157,12 @@ export class WorldView {
 	onHurt?: (x: number, y: number, amount: number, mine: boolean) => void;
 	onCast?: (x: number, y: number, aim: number, kind: "attack" | "skill" | "skill2", hero: string) => void;
 
-	readonly effects: Effects;
+	/** The web game's own effect code: shots, swings, skills, zones. */
+	readonly fx: WebFx;
 
 	constructor() {
 		this.folder.Name = "RiftbornWorld";
-		this.effects = new Effects(this.folder);
+		this.fx = new WebFx(this.folder);
 		this.arena.Name = "Arena";
 		this.arena.Parent = this.folder;
 		this.folder.Parent = Workspace;
@@ -287,6 +288,7 @@ export class WorldView {
 		this.buildArena(snap);
 		this.updateStorm(snap);
 		this.snapT = snap.t;
+		this.fx.setSnapshot(snap);
 		const me = snap.players.find((r) => r[P.id] === snap.you);
 		const myTeam = me ? (me[P.team] as number) : -1;
 		const area = areaOf(snap.stage, snap.map);
@@ -311,6 +313,7 @@ export class WorldView {
 		for (const [id, v] of this.heroes) if (!seen.has(id)) {
 			v.root.Destroy();
 			this.heroes.delete(id);
+			this.fx.heroGone(id);
 		}
 		const myRow = me && ((me[P.flags] as number) & FLAG.dead) === 0 ? me : undefined;
 		if (myRow) this.focus = new Vector2(myRow[P.x] as number, myRow[P.y] as number);
@@ -324,8 +327,6 @@ export class WorldView {
 			v.to = new Vector2(r[B.x] as number, r[B.y] as number);
 			v.track!.add(this.snapT, v.to);
 		});
-		// Skill zones are drawn each frame with the effects (faint, like the web game's floor marks).
-		this.effects.zones = snap.zones;
 	}
 
 	private currentPos(v: ThingView) {
@@ -379,7 +380,7 @@ export class WorldView {
 		v.name.Text = `${r[P.name]}${stunned ? "  ★" : ""}`;
 		if (math.abs(hp - v.lastHp) > 0.5) {
 			this.onHurt?.(v.drawn.X, v.drawn.Y, v.lastHp - hp, mine);
-			if (hp < v.lastHp) this.effects.playHit(v.drawn.X, v.drawn.Y - 10);
+			if (hp < v.lastHp) this.fx.playHit(v.drawn.X, v.drawn.Y - 10);
 		}
 		v.aim = aim;
 		v.lastHp = hp;
@@ -392,13 +393,13 @@ export class WorldView {
 		const chest = v.drawn.Y - 5 * 1.5;
 		if (seqs[0][0] !== v.attackSeq) {
 			v.swing = SWING_TIME;
-			this.effects.playAttack(hero, v.drawn.X, chest, aim, r[P.mode] as number, r[P.buff] as number);
+			this.fx.playAttack(id, v.drawn.X, chest, aim);
 		}
 		if (seqs[1][0] !== v.skillSeq) {
 			if (heroOf(hero).skill.kind === "jab") v.swing = SWING_TIME;
-			this.effects.playCast(hero, "skill", v.drawn.X, chest, aim);
+			this.fx.playSkill(id, "skill", v.drawn.X, chest, aim);
 		}
-		if (seqs[2][0] !== v.skill2Seq) this.effects.playCast(hero, "skill2", v.drawn.X, chest, aim);
+		if (seqs[2][0] !== v.skill2Seq) this.fx.playSkill(id, "skill2", v.drawn.X, chest, aim);
 		const dashing = (flags0 & FLAG.dashing) !== 0;
 		if (dashing && !v.dashing) {
 			v.dashFrom = v.drawn;
@@ -503,11 +504,8 @@ export class WorldView {
 	}
 
 	private newBullet(r: Row): ThingView {
-		const kind = r[B.kind] as string;
-		const hostile = r[B.hostile] === true;
-		const bits = kind.split(":");
-		const size = bits[0] === "fxo" ? math.clamp((tonumber(bits[3]) ?? 4) * 0.25, 0.4, 2.5) : 0.7;
-		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(size), Color: hostile ? Color3.fromHex("ff5a3c") : kindColor(kind), Material: Enum.Material.Neon, Position: toWorld(r[B.x] as number, r[B.y] as number, 1.2) }, this.folder);
+		// Only tracked here: the web game's code draws the shot with its own picture (webfx.ts).
+		const p = part({ Size: Vector3.one.mul(0.1), Transparency: 1, Position: toWorld(r[B.x] as number, r[B.y] as number, 1.2) }, this.folder);
 		const pos = new Vector2(r[B.x] as number, r[B.y] as number);
 		const track = new Track();
 		track.add(this.snapT, pos);
@@ -523,6 +521,7 @@ export class WorldView {
 		for (const [id, v] of this.heroes) {
 			const p = id === myId && mine ? mine : v.track.at(renderT);
 			this.animateHero(v, p, dt);
+			this.fx.heroAt(id, v.hero, v.drawn.X, v.drawn.Y, v.size.X / S, v.size.Y / S);
 		}
 		for (const [, v] of this.enemies) {
 			const p = this.currentPos(v);
@@ -532,7 +531,10 @@ export class WorldView {
 			const p = this.currentPos(v);
 			v.part.Position = toWorld(p.X, p.Y, 1.2);
 		}
-		this.effects.update(dt, view);
+		this.fx.step(dt, view, (id) => {
+			const b = this.bullets.get(id);
+			return b ? this.currentPos(b) : undefined;
+		});
 	}
 
 	/** Where a hero is drawn now. */
@@ -560,7 +562,7 @@ export class WorldView {
 		if (frame !== v.walkFrame) {
 			setPose(v.parts, frame);
 			// A contact pose (a foot just landed): a puff of dust.
-			if (frame !== undefined && frame % 2 === 0) this.effects.dust(p.X, p.Y, (frame === 0 ? -1 : 1) * (v.mirrored ? -1 : 1));
+			if (frame !== undefined && frame % 2 === 0) this.fx.dust(p.X + (frame === 0 ? -1 : 1) * (v.mirrored ? -1 : 1) * 4, p.Y, 1);
 			v.walkFrame = frame;
 		}
 		// The hop: lands at the start of each step, squashes, springs off, highest mid-pass.
@@ -596,7 +598,7 @@ export class WorldView {
 			v.dashAge += dt;
 			const d = p.sub(v.dashFrom);
 			if (d.Magnitude > 3 || v.dashAge > 0.25) {
-				this.effects.playDash(v.dashFrom.X, v.dashFrom.Y, d.Magnitude > 3 ? math.atan2(d.Y, d.X) : v.aim);
+				this.fx.playDash(v.dashFrom.X, v.dashFrom.Y, d.Magnitude > 3 ? math.atan2(d.Y, d.X) : v.aim);
 				v.dashFrom = undefined;
 			}
 		}

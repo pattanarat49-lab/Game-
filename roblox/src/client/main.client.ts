@@ -110,6 +110,19 @@ let sendTimer = 0;
 let lastSent = "";
 let camFocus = new Vector3();
 
+// The web game's camera flash (a skill lighting up the screen), drawn over everything.
+const flashGui = new Instance("ScreenGui");
+flashGui.Name = "RiftbornFlash";
+flashGui.IgnoreGuiInset = true;
+flashGui.DisplayOrder = 5;
+flashGui.ResetOnSpawn = false;
+flashGui.Parent = playerGui;
+const flashFrame = new Instance("Frame");
+flashFrame.Size = UDim2.fromScale(1, 1);
+flashFrame.BorderSizePixel = 0;
+flashFrame.BackgroundTransparency = 1;
+flashFrame.Parent = flashGui;
+
 RunService.RenderStepped.Connect((dt) => {
 	const cam = Workspace.CurrentCamera;
 	if (!cam) return;
@@ -152,7 +165,13 @@ RunService.RenderStepped.Connect((dt) => {
 	const FOV = 20; // narrow, so the view is nearly flat like the 2D game
 	const height = (viewH * S) / 2 / math.tan(math.rad(FOV / 2));
 	cam.FieldOfView = FOV;
-	cam.CFrame = CFrame.lookAt(camFocus.add(new Vector3(0, height, 0)), camFocus, new Vector3(0, 0, -1));
+	// The web game's camera shake (big hits and skills).
+	const [shx, shy] = world.fx.world.shakeOffset();
+	const shake = new Vector3(shx * S, 0, shy * S);
+	cam.CFrame = CFrame.lookAt(camFocus.add(new Vector3(0, height, 0)).add(shake), camFocus.add(shake), new Vector3(0, 0, -1));
+	const fl = world.fx.world.flash;
+	flashFrame.BackgroundColor3 = fl.color;
+	flashFrame.BackgroundTransparency = fl.left > 0 ? 1 - 0.6 * (fl.left / math.max(0.01, fl.time)) : 1;
 	world.step(renderT, math.min(dt, 0.1), [f.X - viewW / 2 - 40, f.Y - viewH / 2 - 40, viewW + 80, viewH + 80], last?.you, mine);
 
 	// Controls -> server, about 30 times a second (button changes at once).

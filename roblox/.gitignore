@@ -7,4 +7,5 @@ src/shared/sprites.ts
 *.rbxl
 *.tsbuildinfo
 tools/grounds/out/
-src/shared/fxart.ts
+tools/web/stage/
+tools/textures/out/

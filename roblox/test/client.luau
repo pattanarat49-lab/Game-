@@ -64,7 +64,18 @@ local clientRemote = fakeInstance("RemoteEvent")
 local localPlayer = { UserId = 7, DisplayName = "Tester", Name = "Tester" }
 local pgui = fakeInstance("PlayerGui"); pgui.Name = "PlayerGui"
 localPlayer.WaitForChild = function(_, n) return pgui end
-function clientRemote:FireServer(kind, data) serverRemote.OnServerEvent:Fire(localPlayer, kind, data) end
+local fxHero, fxStep = nil, 0
+function clientRemote:FireServer(kind, data)
+	-- The effects pass (below) plays every hero: it picks the hero and keeps attacking and casting.
+	if fxHero and kind == "join" then data.hero = fxHero.me; data.botHero = fxHero.bot end
+	if fxHero and kind == "input" then
+		data.shoot = true
+		data.skill = fxStep % 40 < 4
+		data.skill2 = fxStep % 40 >= 20 and fxStep % 40 < 24
+		data.charge2 = 3
+	end
+	serverRemote.OnServerEvent:Fire(localPlayer, kind, data)
+end
 
 _G.__EXTRA.Instance = {
 	new = function(class, parent)
@@ -135,3 +146,36 @@ for _, mode in modes do
 	click("MENU")
 end
 print("client test ok,", created, "instances made")
+
+-- Effects pass: every hero attacks and casts both skills in a Bot Duel, so the web game's effect
+-- code (shots, swings, skills, zones) runs for all of them.
+if _G.__ARGS[2] == "fx" then
+	local serde = T.serde
+	local kinds = serde.decode("json", T.fs.readFile(T.ROOT .. "tools/kinds.json"))
+	local heroes = {}
+	for id in kinds do table.insert(heroes, id) end
+	table.sort(heroes)
+	local only = _G.__ARGS[3]
+	local failed = {}
+	for i, id in heroes do
+		if not only or id == only then
+			fxHero = { me = id, bot = heroes[(i % #heroes) + 1] }
+			local ok, err = pcall(function()
+				click("Bot Duel")
+				click("PLAY")
+				for step = 1, 200 do
+					fxStep = step
+					heartbeat:Fire(1 / 60)
+					render:Fire(1 / 60)
+				end
+			end)
+			local world = S.Workspace:FindFirstChild("RiftbornWorld")
+			local guis = world and #find(world, function(x) return x.ClassName == "BillboardGui" end) or 0
+			if not ok then table.insert(failed, id .. ": " .. tostring(err)) end
+			print(("%-14s %s  billboards %d"):format(id, ok and "ok" or "FAILED", guis))
+			pcall(click, "MENU")
+		end
+	end
+	print(#failed == 0 and "fx test ok" or ("fx test: " .. #failed .. " heroes failed"))
+	for _, f in failed do print("  " .. f) end
+end

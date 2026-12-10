@@ -1,10 +1,10 @@
-// A small stand-in for Phaser's Graphics, so the web game's effect drawing can be ported almost
-// line for line: circles, rings, lines, filled polygons (scanline-filled) and pie slices, drawn
-// with pooled Frames on one flat, flat SurfaceGui that covers the camera's view.
+// A stand-in for Phaser's Graphics, so the web game's effect drawing runs line for line:
+// circles, ellipses, rings, lines, rectangles, filled polygons (scanline-filled), arcs, pie
+// slices and paths, drawn with pooled Frames on one flat SurfaceGui covering the camera's view.
 // Coordinates are world pixels, like the web game's. Call begin() each frame, draw, then end().
 
-import { S } from "./sprites";
-
+/** Studs per world pixel (the same scale as the rest of the Roblox client). */
+export const S = 0.1;
 /** GUI pixels per world pixel. */
 const K = 2;
 
@@ -18,12 +18,15 @@ export class Gfx {
 	private rects: Frame[] = [];
 	private rounds: Frame[] = [];
 	private rings: Frame[] = [];
-	private used = { rect: 0, round: 0, ring: 0 };
+	private boxes: Frame[] = [];
+	private used = { rect: 0, round: 0, ring: 0, box: 0 };
 	private ox = 0;
 	private oy = 0;
 	private fill = { c: new Color3(1, 1, 1), a: 1 };
 	private stroke = { w: 1, c: new Color3(1, 1, 1), a: 1 };
-	private path: Pt[] = [];
+	private paths: Pt[][] = [];
+	private closed: boolean[] = [];
+	visible = true;
 
 	/** `height`: studs above the floor (higher = drawn over heroes). */
 	constructor(parent: Instance, private height = 0.02) {
@@ -55,32 +58,45 @@ export class Gfx {
 		this.part.Size = new Vector3(w * S, h * S, 0.05);
 		// Lying flat, face up, GUI x east and y south (see ground.ts).
 		this.part.CFrame = CFrame.fromMatrix(new Vector3((x + w / 2) * S, this.height, (y + h / 2) * S), new Vector3(-1, 0, 0), new Vector3(0, 0, -1));
-		this.used = { rect: 0, round: 0, ring: 0 };
+		this.used = { rect: 0, round: 0, ring: 0, box: 0 };
+	}
+
+	/** Phaser's clear(): everything drawn so far this frame goes. */
+	clear() {
+		this.used = { rect: 0, round: 0, ring: 0, box: 0 };
+		return this;
 	}
 
 	end() {
 		for (let i = this.used.rect; i < this.rects.size(); i++) this.rects[i].Visible = false;
 		for (let i = this.used.round; i < this.rounds.size(); i++) this.rounds[i].Visible = false;
 		for (let i = this.used.ring; i < this.rings.size(); i++) this.rings[i].Visible = false;
+		for (let i = this.used.box; i < this.boxes.size(); i++) this.boxes[i].Visible = false;
+		this.gui.Enabled = this.visible;
 	}
 
-	private take(kind: "rect" | "round" | "ring"): Frame {
-		const pool = kind === "rect" ? this.rects : kind === "round" ? this.rounds : this.rings;
+	setDepth(_d: number) {
+		return this;
+	}
+
+	private take(kind: "rect" | "round" | "ring" | "box"): Frame {
+		const pool = kind === "rect" ? this.rects : kind === "round" ? this.rounds : kind === "ring" ? this.rings : this.boxes;
 		const i = this.used[kind]++;
 		let f = pool[i];
 		if (!f) {
 			f = new Instance("Frame");
 			f.BorderSizePixel = 0;
 			f.AnchorPoint = new Vector2(0.5, 0.5);
-			if (kind !== "rect") {
+			if (kind === "round" || kind === "ring") {
 				const c = new Instance("UICorner");
 				c.CornerRadius = new UDim(0.5, 0);
 				c.Parent = f;
 			}
-			if (kind === "ring") {
+			if (kind === "ring" || kind === "box") {
 				f.BackgroundTransparency = 1;
 				const s = new Instance("UIStroke");
 				s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
+				s.LineJoinMode = Enum.LineJoinMode.Miter;
 				s.Parent = f;
 			}
 			f.Parent = this.gui;
@@ -100,18 +116,22 @@ export class Gfx {
 		return this;
 	}
 
-	fillCircle(x: number, y: number, r: number) {
-		if (r <= 0 || this.fill.a <= 0.01) return this;
+	fillEllipse(x: number, y: number, w: number, h: number) {
+		if (w <= 0 || h <= 0 || this.fill.a <= 0.01) return this;
 		const f = this.take("round");
 		f.BackgroundColor3 = this.fill.c;
 		f.BackgroundTransparency = 1 - math.clamp(this.fill.a, 0, 1);
 		f.Position = UDim2.fromOffset((x - this.ox) * K, (y - this.oy) * K);
-		f.Size = UDim2.fromOffset(r * 2 * K, r * 2 * K);
+		f.Size = UDim2.fromOffset(w * K, h * K);
 		return this;
 	}
 
+	fillCircle(x: number, y: number, r: number) {
+		return this.fillEllipse(x, y, r * 2, r * 2);
+	}
+
 	strokeEllipse(x: number, y: number, w: number, h: number) {
-		if (this.stroke.a <= 0.01) return this;
+		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
 		const f = this.take("ring");
 		const s = f.FindFirstChildOfClass("UIStroke")!;
 		s.Color = this.stroke.c;
@@ -127,7 +147,7 @@ export class Gfx {
 	}
 
 	lineBetween(x1: number, y1: number, x2: number, y2: number) {
-		if (this.stroke.a <= 0.01) return this;
+		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
 		const dx = x2 - x1;
 		const dy = y2 - y1;
 		const len = math.sqrt(dx * dx + dy * dy);
@@ -136,13 +156,15 @@ export class Gfx {
 		f.BackgroundColor3 = this.stroke.c;
 		f.BackgroundTransparency = 1 - math.clamp(this.stroke.a, 0, 1);
 		f.Position = UDim2.fromOffset(((x1 + x2) / 2 - this.ox) * K, ((y1 + y2) / 2 - this.oy) * K);
-		f.Size = UDim2.fromOffset(len * K + this.stroke.w * K * 0.5, this.stroke.w * K);
+		f.Size = UDim2.fromOffset(len * K + this.stroke.w * K * 0.5, math.max(1, this.stroke.w * K));
 		f.Rotation = math.deg(math.atan2(dy, dx));
 		return this;
 	}
 
 	fillRect(x: number, y: number, w: number, h: number) {
 		if (this.fill.a <= 0.01) return this;
+		if (w < 0) [x, w] = [x + w, -w];
+		if (h < 0) [y, h] = [y + h, -h];
 		const f = this.take("rect");
 		f.BackgroundColor3 = this.fill.c;
 		f.BackgroundTransparency = 1 - math.clamp(this.fill.a, 0, 1);
@@ -152,7 +174,27 @@ export class Gfx {
 		return this;
 	}
 
-	/** Fills a polygon with horizontal strips (2 world px tall). */
+	strokeRect(x: number, y: number, w: number, h: number) {
+		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
+		const f = this.take("box");
+		const s = f.FindFirstChildOfClass("UIStroke")!;
+		s.Color = this.stroke.c;
+		s.Transparency = 1 - math.clamp(this.stroke.a, 0, 1);
+		s.Thickness = this.stroke.w * K;
+		f.Position = UDim2.fromOffset((x + w / 2 - this.ox) * K, (y + h / 2 - this.oy) * K);
+		f.Size = UDim2.fromOffset(math.abs(w) * K, math.abs(h) * K);
+		return this;
+	}
+
+	fillRoundedRect(x: number, y: number, w: number, h: number, _r = 20) {
+		return this.fillRect(x, y, w, h);
+	}
+
+	strokeRoundedRect(x: number, y: number, w: number, h: number, _r = 20) {
+		return this.strokeRect(x, y, w, h);
+	}
+
+	/** Fills a polygon with horizontal strips (1.5 world px tall). */
 	fillPoints(pts: Pt[], _close = true) {
 		const n = pts.size();
 		if (n < 3 || this.fill.a <= 0.01) return this;
@@ -162,7 +204,8 @@ export class Gfx {
 			y0 = math.min(y0, p.y);
 			y1 = math.max(y1, p.y);
 		}
-		const STEP = 2;
+		// Big shapes get coarser strips so a huge cone stays cheap.
+		const STEP = math.max(1.5, (y1 - y0) / 60);
 		for (let y = y0 + STEP / 2; y < y1; y += STEP) {
 			const xs: number[] = [];
 			for (let i = 0; i < n; i++) {
@@ -173,7 +216,7 @@ export class Gfx {
 			xs.sort((p, q) => p < q);
 			for (let i = 0; i + 1 < xs.size(); i += 2) {
 				const w = xs[i + 1] - xs[i];
-				if (w > 0.2) this.fillRect(xs[i], y - STEP / 2, w, STEP);
+				if (w > 0.2) this.fillRect(xs[i], y - STEP / 2, w, STEP + 0.3);
 			}
 		}
 		return this;
@@ -183,7 +226,11 @@ export class Gfx {
 		return this.fillPoints([{ x: x1, y: y1 }, { x: x2, y: y2 }, { x: x3, y: y3 }]);
 	}
 
-	strokePoints(pts: Pt[], close = true) {
+	strokeTriangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {
+		return this.strokePoints([{ x: x1, y: y1 }, { x: x2, y: y2 }, { x: x3, y: y3 }], true);
+	}
+
+	strokePoints(pts: Pt[], close = false) {
 		const n = pts.size();
 		for (let i = 0; i < n - (close ? 0 : 1); i++) {
 			const a = pts[i];
@@ -194,43 +241,64 @@ export class Gfx {
 	}
 
 	beginPath() {
-		this.path = [];
+		this.paths = [];
+		this.closed = [];
 		return this;
 	}
 
 	moveTo(x: number, y: number) {
-		this.path.push({ x, y });
+		this.paths.push([{ x, y }]);
+		this.closed.push(false);
 		return this;
+	}
+
+	private current(): Pt[] {
+		if (this.paths.size() === 0) {
+			this.paths.push([]);
+			this.closed.push(false);
+		}
+		return this.paths[this.paths.size() - 1];
 	}
 
 	lineTo(x: number, y: number) {
-		this.path.push({ x, y });
+		this.current().push({ x, y });
 		return this;
 	}
 
-	arc(x: number, y: number, r: number, a0: number, a1: number) {
-		const steps = math.max(2, math.ceil((math.abs(a1 - a0) * r) / 6));
+	/** Phaser's arc: clockwise (growing angles) unless `anticlockwise`. */
+	arc(x: number, y: number, r: number, a0: number, a1: number, anticlockwise = false) {
+		let span = a1 - a0;
+		if (!anticlockwise && span < 0) span += math.pi * 2 * math.ceil(-span / (math.pi * 2));
+		if (anticlockwise && span > 0) span -= math.pi * 2 * math.ceil(span / (math.pi * 2));
+		const steps = math.clamp(math.ceil((math.abs(span) * r) / 5), 2, 64);
+		const path = this.current();
 		for (let i = 0; i <= steps; i++) {
-			const a = a0 + ((a1 - a0) * i) / steps;
-			this.path.push({ x: x + math.cos(a) * r, y: y + math.sin(a) * r });
+			const a = a0 + (span * i) / steps;
+			path.push({ x: x + math.cos(a) * r, y: y + math.sin(a) * r });
 		}
 		return this;
 	}
 
 	/** A pie slice, filled by the next fillPath. */
-	slice(x: number, y: number, r: number, a0: number, a1: number) {
-		this.path = [{ x, y }];
-		this.arc(x, y, r, a0, a1);
+	slice(x: number, y: number, r: number, a0: number, a1: number, anticlockwise = false) {
+		this.moveTo(x, y);
+		this.arc(x, y, r, a0, a1, anticlockwise);
+		this.closePath();
+		return this;
+	}
+
+	closePath() {
+		if (this.closed.size() > 0) this.closed[this.closed.size() - 1] = true;
 		return this;
 	}
 
 	strokePath() {
-		this.strokePoints(this.path, false);
+		for (let i = 0; i < this.paths.size(); i++) this.strokePoints(this.paths[i], this.closed[i]);
 		return this;
 	}
 
 	fillPath() {
-		this.fillPoints(this.path);
+		for (const p of this.paths) this.fillPoints(p);
 		return this;
 	}
 
@@ -238,4 +306,3 @@ export class Gfx {
 		this.part.Destroy();
 	}
 }
-
