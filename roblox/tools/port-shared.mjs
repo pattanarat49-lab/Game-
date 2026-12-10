@@ -304,7 +304,7 @@ for (let round = 0; round < 12; round++) {
   const prog = ts.createProgram([...genFiles, path.resolve(here, "../src/shared/js.ts")], rbxOptions);
   const edits = new Map();
   for (const d of ts.getPreEmitDiagnostics(prog)) {
-    if (!d.file || !d.file.fileName.startsWith(OUT) || !NARROWING.has(d.code)) continue;
+    if (!d.file || !path.resolve(d.file.fileName).startsWith(OUT) || !NARROWING.has(d.code)) continue;
     const msg = ts.flattenDiagnosticMessageText(d.messageText, "\n");
     let node = findNode(d.file, d.start, d.start + d.length);
     if (!node) continue;
