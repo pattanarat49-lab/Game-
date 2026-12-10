@@ -92,3 +92,29 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 	}
 	return t.Clone();
 }
+
+/** A monster drawn from the web game's pixel art (only some have it), centred like the web sprites (origin y 0.75). */
+export function enemyBillboard(kind: string): BillboardGui | undefined {
+	const id = `enemy:${kind}`;
+	const sp = SPRITES[id];
+	if (!sp) return undefined;
+	let t = templates.get(id);
+	if (!t) {
+		t = new Instance("BillboardGui");
+		const w = sp.w * sp.scale * S;
+		const h = sp.h * sp.scale * S;
+		t.Size = UDim2.fromScale(w, h);
+		t.StudsOffset = new Vector3(0, h * 0.25, 0);
+		t.LightInfluence = 0;
+		t.ResetOnSpawn = false;
+		t.MaxDistance = 1000;
+		const holder = new Instance("Frame");
+		holder.Name = "Pic";
+		holder.BackgroundTransparency = 1;
+		holder.Size = UDim2.fromScale(1, 1);
+		holder.Parent = t;
+		paintSprite(holder, id);
+		templates.set(id, t);
+	}
+	return t.Clone();
+}

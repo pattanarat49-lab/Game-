@@ -8,7 +8,7 @@ import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, 
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
 import { buildGround, hasGround } from "./ground";
-import { heroBillboard, S, spriteStuds } from "./sprites";
+import { enemyBillboard, heroBillboard, S, spriteStuds } from "./sprites";
 
 export const toWorld = (x: number, y: number, h = 0) => new Vector3(x * S, h, y * S);
 
@@ -416,6 +416,14 @@ export class WorldView {
 		const x = r[E.x] as number;
 		const y = r[E.y] as number;
 		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(radius * 2 * S), Position: toWorld(x, y, radius * S), Color: kindColor(kind), Material: Enum.Material.SmoothPlastic }, this.folder);
+		// Monsters with pixel art (straw dummies, Block Crafter's blocks) are drawn as in the web game.
+		const pic = enemyBillboard(kind);
+		if (pic) {
+			p.Transparency = 1;
+			p.Size = Vector3.one.mul(0.2);
+			pic.Adornee = p;
+			pic.Parent = p;
+		}
 		const info = new Instance("BillboardGui");
 		info.Size = UDim2.fromOffset(110, 30);
 		info.StudsOffset = new Vector3(0, radius * S + 1, 0);

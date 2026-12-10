@@ -142,6 +142,23 @@ for (const [id, sprite] of Object.entries(HERO_SPRITES)) {
   });
   sprites[id].scale = 1; // pixel-grid heroes are drawn 1:1 in the web game
 }
+// Monsters drawn from pixel grids: the Tutorial's straw dummies and Block Crafter's blocks.
+// Stored as "enemy:<kind>" with the web game's ENEMY_SCALE (no hero 1.5x on these).
+const ART = await load("art.ts");
+const ENEMY_ART = { dummy: ["DUMMY", 2.2], dirtblock: ["DIRT_BLOCK", 1.3], tntblock: ["TNT_BLOCK", 1.3], craftblock: ["CRAFT_BLOCK", 1.3] };
+for (const [kind, [name, scale]] of Object.entries(ENEMY_ART)) {
+  const sprite = ART[name];
+  if (!sprite) continue;
+  const grid = sprite.grid;
+  const w = Math.max(...grid.map((r) => r.length));
+  const id = `enemy:${kind}`;
+  sprites[id] = runsOf(w, grid.length, (x, y) => {
+    const ch = grid[y][x];
+    const col = ch && ch !== "." ? sprite.palette[ch] : undefined;
+    return col ? col.replace("#", "").toLowerCase() : undefined;
+  });
+  sprites[id].scale = scale;
+}
 
 const lines = Object.entries(sprites).map(([id, s]) => `\t${JSON.stringify(id)}: { w: ${s.w}, h: ${s.h}, scale: ${+s.scale.toFixed(4)}, runs: ${JSON.stringify(s.runs)} },`);
 fs.writeFileSync(
