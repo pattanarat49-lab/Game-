@@ -403,9 +403,9 @@ export class WorldView {
 		// New attacks and skills (their counters went up): the web game's effects, and the swing pose.
 		const chest = v.drawn.Y - 5 * 1.5;
 		// Skills are drawn where the server has the hero now: dash skills have already carried him
-		// to the end (the web draws them from there), and the hero on screen is a moment behind.
-		const castX = mine ? v.drawn.X : (r[P.x] as number);
-		const castY = (mine ? v.drawn.Y : (r[P.y] as number)) - 5 * 1.5;
+		// to the end (the web draws them from there); the hero on screen (ours too) is a moment behind.
+		const castX = r[P.x] as number;
+		const castY = (r[P.y] as number) - 5 * 1.5;
 		if (seqs[0][0] !== v.attackSeq) {
 			v.swing = SWING_TIME;
 			this.fx.playAttack(id, v.drawn.X, chest, aim);

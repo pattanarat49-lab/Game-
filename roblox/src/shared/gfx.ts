@@ -8,6 +8,8 @@ export const S = 0.1;
 /** GUI pixels per world pixel. */
 const K = 2;
 const MAX_POOL = 1500;
+/** Discs wider than this (world px) are drawn in strips. */
+const BIG_DISC = 90;
 
 type Pt = { x: number; y: number };
 
@@ -121,6 +123,17 @@ export class Gfx {
 
 	fillEllipse(x: number, y: number, w: number, h: number) {
 		if (w <= 0 || h <= 0 || this.fill.a <= 0.01) return this;
+		// Big discs as horizontal strips: a big, faint UICorner Frame showed as a square in Studio.
+		if (math.max(w, h) > BIG_DISC) {
+			const rows = math.clamp(math.ceil(h / 4), 12, 48);
+			const step = h / rows;
+			for (let i = 0; i < rows; i++) {
+				const yy = -h / 2 + (i + 0.5) * step;
+				const half = (w / 2) * math.sqrt(math.max(0, 1 - (yy / (h / 2)) ** 2));
+				if (half > 0.2) this.fillRect(x - half, y + yy - step / 2, half * 2, step + 0.3);
+			}
+			return this;
+		}
 		const f = this.take("round");
 		f.BackgroundColor3 = this.fill.c;
 		f.BackgroundTransparency = 1 - math.clamp(this.fill.a, 0, 1);

@@ -176,6 +176,34 @@ if _G.__ARGS[2] == "fx" then
 				end
 			end)
 			local world = S.Workspace:FindFirstChild("RiftbornWorld")
+			if only and world then
+				-- Probe: everything big on screen (Frames over 150 GUI px, billboards over 12 studs).
+				for _, d in find(world, function(x) return x.ClassName == "Frame" or x.ClassName == "BillboardGui" end) do
+					local sz = rawget(d, "_props").Size
+					if sz and ((d.ClassName == "Frame" and (sz.X.Offset > 150 or sz.Y.Offset > 150)) or (d.ClassName == "BillboardGui" and (sz.X.Scale > 12 or sz.Y.Scale > 12))) then
+						local chain, n = {}, d
+						while n and #chain < 6 do table.insert(chain, n.Name .. "(" .. n.ClassName .. ")"); n = rawget(n, "_props").Parent end
+						local corner = d:FindFirstChildOfClass("UICorner") ~= nil
+						print("  big", tostring(sz), "visible", tostring(rawget(d, "_props").Visible), "bgT", tostring(rawget(d, "_props").BackgroundTransparency), "corner", corner, table.concat(chain, " < "))
+					end
+				end
+			end
+			if only and world then
+				for _, sg in find(world, function(x) return x.ClassName == "SurfaceGui" or x.ClassName == "BillboardGui" end) do
+					local n, x0, y0, x1, y1 = 0, 1e9, 1e9, -1e9, -1e9
+					for _, f in find(sg, function(x) return x.ClassName == "Frame" and rawget(x, "_props").Visible ~= false and (rawget(x, "_props").BackgroundTransparency or 0) < 1 end) do
+						local pos = rawget(f, "_props").Position
+						if pos then
+							n += 1
+							x0 = math.min(x0, pos.X.Offset + pos.X.Scale * 1000); y0 = math.min(y0, pos.Y.Offset + pos.Y.Scale * 1000)
+							x1 = math.max(x1, pos.X.Offset + pos.X.Scale * 1000); y1 = math.max(y1, pos.Y.Offset + pos.Y.Scale * 1000)
+						end
+					end
+					local par = rawget(sg, "_props").Parent
+					local sz = rawget(sg, "_props").Size
+					if n > 20 then print("  gui", sg.ClassName, par and par.Name, n, "frames, box", math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1), "size", tostring(sz)) end
+				end
+			end
 			local guis = world and #find(world, function(x) return x.ClassName == "BillboardGui" end) or 0
 			if not ok then table.insert(failed, id .. ": " .. tostring(err)) end
 			print(("%-14s %s  billboards %d"):format(id, ok and "ok" or "FAILED", guis))
