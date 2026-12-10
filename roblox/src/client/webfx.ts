@@ -44,7 +44,7 @@ export class WebFx {
 			seen.add(id);
 			let p = st.players.get(id);
 			if (!p) {
-				p = { hero: "", x: 0, y: 0, dead: false, mode: 0, buff: 0, titan: 0, stun: 0, aim: 0, owner: "", domain: 0 };
+				p = { hero: "", x: 0, y: 0, dead: false, mode: 0, buff: 0, titan: 0, stun: 0, aim: 0, owner: "", domain: 0, active2: 0, shield: 0, big: 0, stand: false, barrier: 0, beam: 0, latch: 0, silence: 0, taunt: 0, revive: 0 };
 				st.players.set(id, p);
 			}
 			p.hero = r[P.hero] as string;
@@ -60,6 +60,17 @@ export class WebFx {
 			p.aim = r[P.aim] as number;
 			p.owner = r[P.owner] as string;
 			p.domain = (r[P.domain] as number) ?? 0;
+			const flags = r[P.flags] as number;
+			p.active2 = r[P.active2] as number;
+			p.shield = (r[P.shield] as number) ?? 0;
+			p.big = (r[P.big] as number) ?? 0;
+			p.stand = (flags & 64) !== 0;
+			p.barrier = (flags & 32) !== 0 ? 1 : 0;
+			p.beam = (r[P.beam] as number) ?? 0;
+			p.latch = (r[P.latch] as number) ?? 0;
+			p.silence = (r[P.silence] as number) ?? 0;
+			p.taunt = (r[P.taunt] as number) ?? 0;
+			p.revive = (r[P.revive] as number) ?? 0;
 		}
 		for (const [id] of st.players.entries()) if (!seen.has(id)) st.players.delete(id);
 		syncMap(st.zones, snap.zones, Z.id, (r, z) => {
@@ -179,6 +190,13 @@ export class WebFx {
 		// The web client's order (GameScene.update).
 		sc.syncBullets(st, dt);
 		sc.drawEffects(dt);
+		// Skill auras round each hero (on the same layer, as the web draws them on each hero's bar).
+		for (const [id, v] of sc.players.entries()) {
+			const p = st.players.get(id);
+			if (!p || !v.body.active) continue;
+			const k = 1.5;
+			sc.drawHeroAura(st, id, p, { body: v.body, bar: sc.fx, label: { y: v.body.y - v.body.height - 8 } }, p.aim, k);
+		}
 		sc.drawZones(st, dt);
 		sc.endFrame();
 		this.world.step(dt, view);

@@ -145,7 +145,7 @@ function playerRow(id: string, p: SimPlayer): Row {
 		id, p.hero, p.x, p.y, p.aim, p.hp, p.maxHp, flags, p.name, p.owner, p.team, p.lives,
 		p.kos, p.falls, p.respawnIn, p.skillCooldown, p.skill2Cooldown, p.dashCooldown, p.attackSeq, p.skillSeq,
 		p.skill2Seq, p.stun, p.mode, p.buff, p.active2, p.shield, p.color, p.power,
-		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt, p.titan, p.domain,
+		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt, p.titan, p.domain, p.beam, p.silence, p.revive,
 	];
 }
 

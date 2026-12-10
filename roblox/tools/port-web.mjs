@@ -45,13 +45,40 @@ for (const m of cls.members) if (m.name && (ts.isIdentifier(m.name) || ts.isPriv
 
 const used = new Set();
 const queue = [...ROOTS];
-const thisRefs = (node, out) => {
+
+// The auras drawn round a hero while a skill lasts (LASER EYES' beams, EXCALIBUR's swords,
+// shields, buffs...): the part of syncPlayers that draws on view.bar, as a method of its own.
+const START = "      if (!p.dead && !hiddenNow) {\n";
+const END = "      view.bar.setDepth(999);";
+const i0 = gsText.indexOf(START);
+const i1 = gsText.indexOf(END, i0);
+if (i0 < 0 || i1 < 0) throw new Error("hero aura block not found in GameScene.syncPlayers");
+let aura = gsText.slice(i0 + START.length, i1).replace(/\n      }\n\s*$/, "\n");
+aura = aura
+  .split("\n")
+  .filter((l) => !/const team = state\.stage|TEAM_MARKERS\[team\]|this\.drawHeroBar\(|this\.drawLives\(/.test(l))
+  .join("\n");
+const auraMethod = `  drawHeroAura(state: WState, id: string, p: WPlayer, view: AuraView, aim: number, k: number) {
+    const body = view.body;
+    const skill2 = heroOf(p.hero).skill2;
+    const isMe = id === this.room?.sessionId;
+    const doveForm = p.barrier > 0 && heroOf(p.hero).skill2?.kind === "doves" && !p.dead;
+    if (p.dead) return;
+${aura}
+  }`;
+{
+  const auraSf = ts.createSourceFile("aura.ts", `class X {\n${auraMethod}\n}`, ts.ScriptTarget.ES2022, true);
+  const refs = new Set();
+  thisRefs(auraSf, refs);
+  for (const r of refs) if (members.get(r) && ts.isMethodDeclaration(members.get(r))) queue.push(r);
+}
+function thisRefs(node, out) {
   const walk = (n) => {
     if (ts.isPropertyAccessExpression(n) && n.expression.kind === ts.SyntaxKind.ThisKeyword) out.add(n.name.text);
     ts.forEachChild(n, walk);
   };
   walk(node);
-};
+}
 const props = new Set();
 while (queue.length) {
   const name = queue.shift();
@@ -75,6 +102,7 @@ for (const p of props) {
   memberText.push("  " + m.getText(sf).replace(/^(private |readonly )+/, ""));
 }
 for (const name of used) memberText.push("  " + members.get(name).getText(sf).replace(/^private /, ""));
+memberText.push(auraMethod);
 
 // Top-level declarations the copied code needs (followed through their own references).
 const top = new Map();
@@ -135,8 +163,11 @@ out = out
   .replace(/\bp: any\b/g, "p: WPlayer")
   .replace(/let from: any;/g, "let from: WPlayer | undefined;")
   .replace("me?.domain > 0", "(me?.domain ?? 0) > 0")
+  .replace(/\(b: any, bid: string\)/g, "(b: WBullet, bid: string)")
+  .replace("let hook: any;", "let hook: WZone | undefined;")
   // [...Array(n).keys()]: Luau arrays cannot have holes
   .replace(/\[\.\.\.Array\((\d+)\)\.keys\(\)\]/g, (_, n) => "[" + [...Array(Number(n)).keys()].join(", ") + "]");
+out = out.replace("export class WebScene", "interface AuraView { body: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Graphics; label: { y: number } }\n\nexport class WebScene");
 out = out.replace(`import { Phaser, WebBase, `, `import { Phaser, WebBase, WState, WZone, WBullet, WEnemy, WPlayer, `);
 fs.writeFileSync(path.join(STAGE, "webscene.ts"), out);
 console.log(`webscene.ts: ${used.size} methods (${[...used].join(" ")}), ${props.size} fields (${[...props].join(" ")}), ${needTop.size} top-level declarations`);

@@ -88,7 +88,7 @@ function popNumber(x: number, y: number, amount: number, mine: boolean) {
 	const gui = new Instance("BillboardGui");
 	gui.Size = UDim2.fromOffset(80, 28);
 	gui.LightInfluence = 0;
-	gui.AlwaysOnTop = true;
+	// (AlwaysOnTop GUIs in Workspace do not show in every Studio: it floats above the effects instead.)
 	gui.Parent = anchor;
 	const t = new Instance("TextLabel");
 	t.BackgroundTransparency = 1;

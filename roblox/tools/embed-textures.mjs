@@ -14,6 +14,9 @@ const MAX = 40;
 const BIG_MAX = 72;
 const ALPHA_LEVELS = 4;
 const COLOR_STEP = 24;
+// Faint glow under this alpha is left out: the web game adds these pictures onto the floor
+// (additive blending), where a faint halo barely shows; drawn normally it would show as a box.
+const MIN_ALPHA = 0.3;
 
 function decodePng(buf) {
   let pos = 8;
@@ -91,7 +94,7 @@ for (const [name, info] of Object.entries(index)) {
         r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; a += p[3]; n++;
       }
       const al = a / n / 255;
-      const lvl = Math.round(al * ALPHA_LEVELS);
+      const lvl = al < MIN_ALPHA ? 0 : Math.max(1, Math.round(al * ALPHA_LEVELS));
       if (lvl <= 0) { flush(); continue; }
       const q = (v) => Math.min(255, Math.round(v / a / COLOR_STEP) * COLOR_STEP);
       const c = ((q(r) << 16) | (q(g) << 8) | q(b)).toString(16).padStart(6, "0");

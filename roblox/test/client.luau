@@ -46,6 +46,12 @@ end
 function Fake:Destroy() self.Parent = nil end
 function Fake:ClearAllChildren() for _, c in table.clone(rawget(self, "_kids")) do c.Parent = nil end end
 function Fake:GetChildren() return table.clone(rawget(self, "_kids")) end
+function Fake:GetDescendants()
+	local out = {}
+	local function walk(n) for _, c in rawget(n, "_kids") do table.insert(out, c); walk(c) end end
+	walk(self)
+	return out
+end
 function Fake:FindFirstChild(n) for _, c in rawget(self, "_kids") do if c.Name == n then return c end end end
 function Fake:FindFirstChildOfClass(n) for _, c in rawget(self, "_kids") do if c.ClassName == n then return c end end end
 function Fake:WaitForChild(n) return self:FindFirstChild(n) or error("WaitForChild " .. n) end

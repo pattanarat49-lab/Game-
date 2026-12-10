@@ -7,6 +7,7 @@
 export const S = 0.1;
 /** GUI pixels per world pixel. */
 const K = 2;
+const MAX_POOL = 1500;
 
 type Pt = { x: number; y: number };
 
@@ -81,6 +82,8 @@ export class Gfx {
 
 	private take(kind: "rect" | "round" | "ring" | "box"): Frame {
 		const pool = kind === "rect" ? this.rects : kind === "round" ? this.rounds : kind === "ring" ? this.rings : this.boxes;
+		// A cap per layer: past it the last Frame is reused (a huge burst loses detail, not frame rate).
+		if (this.used[kind] >= MAX_POOL) this.used[kind] = MAX_POOL - 1;
 		const i = this.used[kind]++;
 		let f = pool[i];
 		if (!f) {

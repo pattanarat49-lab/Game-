@@ -5,7 +5,7 @@
 export interface WZone { kind: string; x: number; y: number; radius: number; life: number; maxLife: number }
 export interface WBullet { kind: string; x: number; y: number; vx: number; vy: number; hostile: boolean }
 export interface WEnemy { kind: string; x: number; y: number; stun: number; hp: number; maxHp: number }
-export interface WPlayer { hero: string; x: number; y: number; dead: boolean; mode: number; buff: number; titan: number; stun: number; aim: number; owner: string; domain: number }
+export interface WPlayer { hero: string; x: number; y: number; dead: boolean; mode: number; buff: number; titan: number; stun: number; aim: number; owner: string; domain: number; active2: number; shield: number; big: number; stand: boolean; barrier: number; beam: number; latch: number; silence: number; taunt: number; revive: number }
 export interface WPlayerView { body: WImage; heroId: string; spin?: number; weapon?: WImage; glitch?: WImage[]; attackSeq: number; skillSeq: number; skill2Seq: number }
 export interface WState {
   stage: string;

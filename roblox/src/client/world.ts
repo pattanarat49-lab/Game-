@@ -169,7 +169,18 @@ export class WorldView {
 	}
 
 	destroy() {
-		this.folder.Destroy();
+		// Off screen at once; the many effect Frames are destroyed a part at a time over the next
+		// frames (one Destroy of everything can run past Roblox's script time limit).
+		const folder = this.folder;
+		folder.Parent = undefined;
+		task.spawn(() => {
+			const kids = folder.GetDescendants().filter((d) => d.IsA("BasePart"));
+			for (let i = 0; i < kids.size(); i++) {
+				kids[i].Destroy();
+				if (i % 4 === 3) task.wait();
+			}
+			folder.Destroy();
+		});
 	}
 
 	// ---------------------------------------------------------------- arena
@@ -391,15 +402,19 @@ export class WorldView {
 		];
 		// New attacks and skills (their counters went up): the web game's effects, and the swing pose.
 		const chest = v.drawn.Y - 5 * 1.5;
+		// Skills are drawn where the server has the hero now: dash skills have already carried him
+		// to the end (the web draws them from there), and the hero on screen is a moment behind.
+		const castX = mine ? v.drawn.X : (r[P.x] as number);
+		const castY = (mine ? v.drawn.Y : (r[P.y] as number)) - 5 * 1.5;
 		if (seqs[0][0] !== v.attackSeq) {
 			v.swing = SWING_TIME;
 			this.fx.playAttack(id, v.drawn.X, chest, aim);
 		}
 		if (seqs[1][0] !== v.skillSeq) {
 			if (heroOf(hero).skill.kind === "jab") v.swing = SWING_TIME;
-			this.fx.playSkill(id, "skill", v.drawn.X, chest, aim);
+			this.fx.playSkill(id, "skill", castX, castY, aim);
 		}
-		if (seqs[2][0] !== v.skill2Seq) this.fx.playSkill(id, "skill2", v.drawn.X, chest, aim);
+		if (seqs[2][0] !== v.skill2Seq) this.fx.playSkill(id, "skill2", castX, castY, aim);
 		const dashing = (flags0 & FLAG.dashing) !== 0;
 		if (dashing && !v.dashing) {
 			v.dashFrom = v.drawn;
