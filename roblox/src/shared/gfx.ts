@@ -135,12 +135,12 @@ export class Gfx {
 		if (w <= 0 || h <= 0 || this.fill.a <= 0.01) return this;
 		// Big discs as horizontal strips: a big, faint UICorner Frame showed as a square in Studio.
 		if (math.max(w, h) > BIG_DISC) {
-			const rows = math.clamp(math.ceil(h / 4), 12, 48);
+			const rows = math.clamp(math.ceil(h / 1.5), 12, 160);
 			const step = h / rows;
 			for (let i = 0; i < rows; i++) {
 				const yy = -h / 2 + (i + 0.5) * step;
 				const half = (w / 2) * math.sqrt(math.max(0, 1 - (yy / (h / 2)) ** 2));
-				if (half > 0.2) this.fillRect(x - half, y + yy - step / 2, half * 2, step + 0.3);
+				if (half > 0.2) this.strip(x - half, y + yy - step / 2, half * 2, y + yy + step / 2);
 			}
 			return this;
 		}
@@ -187,6 +187,13 @@ export class Gfx {
 		f.Size = UDim2.fromOffset(len * K + this.stroke.w * K * 0.5, math.max(1, this.stroke.w * K));
 		f.Rotation = math.deg(math.atan2(dy, dx));
 		return this;
+	}
+
+	/** One row of a filled shape, its top and bottom snapped to whole GUI pixels so rows meet without seams or overlap. */
+	private strip(x: number, top: number, w: number, bottom: number) {
+		const t = math.round((top - this.oy) * K) / K + this.oy;
+		const b = math.round((bottom - this.oy) * K) / K + this.oy;
+		if (b > t) this.fillRect(x, t, w, b - t);
 	}
 
 	fillRect(x: number, y: number, w: number, h: number) {
@@ -246,7 +253,7 @@ export class Gfx {
 			xs.sort((p, q) => p < q);
 			for (let i = 0; i + 1 < xs.size(); i += 2) {
 				const w = xs[i + 1] - xs[i];
-				if (w > 0.2) this.fillRect(xs[i], y - STEP / 2, w, STEP + 0.3);
+				if (w > 0.2) this.strip(xs[i], y - STEP / 2, w, y + STEP / 2);
 			}
 		}
 		return this;
