@@ -428,6 +428,7 @@ export class WorldView {
 		const size = spriteStuds(hero);
 		info.Size = UDim2.fromOffset(120, 34);
 		info.StudsOffset = new Vector3(0, size.Y + 0.9, 0); // above the head on screen (the camera looks down)
+		info.StudsOffsetWorldSpace = new Vector3(0, 2.5, 0); // nearer the camera than effects, so names and HP bars stay on top (as on the web)
 		info.Adornee = root;
 		info.LightInfluence = 0;
 		info.Parent = root;
@@ -468,6 +469,7 @@ export class WorldView {
 		const info = new Instance("BillboardGui");
 		info.Size = UDim2.fromOffset(110, 30);
 		info.StudsOffset = new Vector3(0, radius * S + 1, 0);
+		info.StudsOffsetWorldSpace = new Vector3(0, 2.5, 0);
 		info.LightInfluence = 0;
 		info.Parent = p;
 		const name = label(def?.boss ? string.upper(kind) : "", def?.boss ? 14 : 10, def?.boss ? Color3.fromHex("fca5a5") : undefined);
