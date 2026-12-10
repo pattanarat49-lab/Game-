@@ -1,0 +1,74 @@
+# Riftborn on Roblox
+
+The same game as the web version, running on Roblox. Roblox only runs Luau, so the
+TypeScript game code in `../shared` (heroes, skills, balance, the whole `RiftSim`
+simulation) is **compiled** to Luau instead of rewritten:
+
+1. `tools/port-shared.mjs` reads `../shared/*.ts` with the TypeScript type checker and
+   rewrites only what Roblox lacks (Math, string/array methods, Map/Set order, object
+   key order, `typeof`, getters...) into calls to `src/shared/js.ts`, a small
+   JavaScript compatibility layer. Output: `src/shared/gen/` (generated, git-ignored).
+2. `tools/embed-sprites.mjs` turns the hero pictures (`client/src/heroArt.data.ts`,
+   `client/src/art.ts`) into pixel runs that Roblox draws as Frames on billboards, so
+   no image upload is needed. Output: `src/shared/sprites.ts` (generated).
+3. [roblox-ts](https://roblox-ts.com) compiles everything to Luau in `out/`, and
+   [Rojo](https://rojo.space) builds the place file.
+
+Change the game in `../shared` as usual, then rebuild: Roblox gets the same change.
+
+| Folder | What it is |
+| --- | --- |
+| `src/server/` | Runs RiftSim in rooms (one per match), matches players, sends snapshots 20x a second. |
+| `src/client/` | Menu (mode + hero), 3D view from above, HUD, PC and touch controls. |
+| `src/shared/` | `js.ts` (JavaScript layer), `simHost.ts` (RiftSim host), `net.ts` (messages). |
+| `test/` | Headless tests with [Lune](https://lune-org.github.io/docs). |
+
+Modes on Roblox: Bot Duel, PvP Arena (1v1 with another player in the server),
+Training, Classic 3v3, Battle Royale, Tutorial, and the three boss rooms.
+
+## Open it in Roblox Studio and publish
+
+Using the ready-made place file `Riftborn.rbxlx`:
+
+1. Open **Roblox Studio** and sign in.
+2. **File > Open from File...** and pick `Riftborn.rbxlx`.
+3. Press **Play** (F5) to try it in Studio.
+4. **File > Publish to Roblox As...**, create a new experience, name it, and publish.
+5. On the [Creator Dashboard](https://create.roblox.com/dashboard/creations), open the
+   experience, fill in **Questionnaire** (maturity), and set it **Public** when you want
+   others to play.
+
+## Build it yourself
+
+Needs Node 20+ and [Rojo 7](https://github.com/rojo-rbx/rojo/releases).
+
+```sh
+cd roblox
+npm install
+npm run build                 # port shared code + sprites, compile to out/
+rojo build -o Riftborn.rbxlx  # the place file
+```
+
+Live sync while editing: `rojo serve`, then connect from the Rojo plugin in Studio.
+
+## Tests
+
+With [Lune](https://github.com/lune-org/lune/releases) 0.8:
+
+```sh
+lune run test/headless.luau fuzz          # every hero plays 25 s of random input in each mode
+lune run test/headless.luau fuzz pvp v    # one mode, one line per hero
+lune run test/headless.luau server        # the Roblox server script with fake services
+lune run test/headless.luau client        # menu + every mode rendered with fake instances
+npx tsx test/crosscheck.ts duel > js.txt  # the same games with the original TypeScript
+```
+
+`crosscheck.ts` and `fuzz <mode> v` print the same seeded games; their results match
+tick for tick (only last-digit floating point noise can differ after many seconds).
+
+## Known limits (first version)
+
+- Heroes are their real pixel pictures; monsters, shots and skill effects are simple
+  shapes and colours (the web game's hand-drawn effects are not ported yet).
+- No client-side prediction yet: your own hero moves ~0.1 s after the key press.
+- No accounts, unlocks, ranked or open world on Roblox yet.

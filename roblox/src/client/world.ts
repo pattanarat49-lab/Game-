@@ -1,0 +1,469 @@
+// Draws a room's state in 3D space, seen from above: the arena (ring, tile map or open field),
+// heroes as their pixel pictures on billboards, monsters, shots and skill zones.
+// The game's 2D world (x right, y down, in pixels) maps to studs as (x * S, height, y * S).
+
+import { Workspace } from "@rbxts/services";
+import { areaOf, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
+import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
+import { royaleRadius } from "shared/gen/royale";
+import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
+import { heroBillboard, S, spriteStuds } from "./sprites";
+
+export const toWorld = (x: number, y: number, h = 0) => new Vector3(x * S, h, y * S);
+
+const TEAM_COLORS = [Color3.fromHex("3b7dd8"), Color3.fromHex("d84b3b"), Color3.fromHex("3bd87a"), Color3.fromHex("c93bd8")];
+const RED = Color3.fromHex("e0463c");
+const BLUE = Color3.fromHex("3c78e0");
+
+function part(props: Partial<WritableInstanceProperties<Part>>, parent: Instance): Part {
+	const p = new Instance("Part");
+	p.Anchored = true;
+	p.CanCollide = false;
+	p.CanQuery = false;
+	p.CanTouch = false;
+	p.CastShadow = false;
+	p.TopSurface = Enum.SurfaceType.Smooth;
+	p.BottomSurface = Enum.SurfaceType.Smooth;
+	for (const [k, v] of pairs(props)) (p as unknown as Record<string, unknown>)[k as string] = v;
+	p.Parent = parent;
+	return p;
+}
+
+/** Colour hidden in a kind string ("fxo:orb:ff8800:4"), or one made up from the name. */
+function kindColor(kind: string): Color3 {
+	for (const bit of kind.split(":")) if (bit.size() === 6 && bit.match("^%x+$")[0] !== undefined) return Color3.fromHex(bit);
+	let h = 0;
+	for (let i = 1; i <= math.min(kind.size(), 12); i++) h = (h * 31 + string.byte(kind, i)[0]) % 997;
+	return Color3.fromHSV(h / 997, 0.7, 1);
+}
+
+function label(text: string, size: number, color = new Color3(1, 1, 1)): TextLabel {
+	const t = new Instance("TextLabel");
+	t.BackgroundTransparency = 1;
+	t.Text = text;
+	t.TextColor3 = color;
+	t.TextStrokeTransparency = 0.3;
+	t.Font = Enum.Font.GothamBold;
+	t.TextSize = size;
+	return t;
+}
+
+interface HeroView {
+	root: Part;
+	pic: BillboardGui;
+	mirrored: boolean;
+	hero: string;
+	info: BillboardGui;
+	hpFill: Frame;
+	name: TextLabel;
+	ring: Part;
+	from: Vector2;
+	to: Vector2;
+	lastHp: number;
+	attackSeq: number;
+	skillSeq: number;
+	skill2Seq: number;
+}
+
+interface ThingView {
+	part: Part;
+	from: Vector2;
+	to: Vector2;
+	extra?: Instance;
+}
+
+export class WorldView {
+	readonly folder = new Instance("Folder");
+	private arena = new Instance("Folder");
+	private arenaKey = "";
+	private heroes = new Map<string, HeroView>();
+	private enemies = new Map<string, ThingView>();
+	private bullets = new Map<string, ThingView>();
+	private zones = new Map<string, ThingView>();
+	private storm?: Part[];
+	private lerpT = 1;
+	/** Where the camera looks (world pixels), the player's own hero when they have one. */
+	focus = new Vector2(CENTER_X, CENTER_Y);
+	onHurt?: (x: number, y: number, amount: number, mine: boolean) => void;
+	onCast?: (x: number, y: number, aim: number, kind: "attack" | "skill" | "skill2", hero: string) => void;
+
+	constructor() {
+		this.folder.Name = "RiftbornWorld";
+		this.arena.Name = "Arena";
+		this.arena.Parent = this.folder;
+		this.folder.Parent = Workspace;
+	}
+
+	destroy() {
+		this.folder.Destroy();
+	}
+
+	// ---------------------------------------------------------------- arena
+
+	private buildArena(snap: Snapshot) {
+		const area = areaOf(snap.stage, snap.map);
+		const key = `${snap.stage}:${snap.map}`;
+		if (key === this.arenaKey) return;
+		this.arenaKey = key;
+		this.arena.ClearAllChildren();
+		this.storm = undefined;
+		if (typeIs(area, "table")) this.buildMap(area as ClassicMap);
+		else if (area === true) this.buildRing();
+		else this.buildField();
+	}
+
+	private buildField() {
+		const f = this.arena;
+		part({ Size: new Vector3(WORLD_W * S + 40, 1, WORLD_H * S + 40), Position: toWorld(CENTER_X, CENTER_Y, -0.5), Color: Color3.fromHex("3a2f2a"), Material: Enum.Material.Slate }, f);
+		part({ Size: new Vector3(WORLD_W * S, 1, WORLD_H * S), Position: toWorld(CENTER_X, CENTER_Y, -0.45), Color: Color3.fromHex("5b4a3c"), Material: Enum.Material.Sand }, f);
+		for (const r of ROCKS) {
+			part({ Shape: Enum.PartType.Cylinder, Size: new Vector3(4, r.r * 2 * S, r.r * 2 * S), CFrame: new CFrame(toWorld(r.x, r.y, 2)).mul(CFrame.Angles(0, 0, math.pi / 2)), Color: Color3.fromHex("3d3436"), Material: Enum.Material.Basalt }, f);
+		}
+	}
+
+	private buildRing() {
+		const f = this.arena;
+		const h = RING.half;
+		part({ Size: new Vector3(WORLD_W * S, 1, WORLD_H * S), Position: toWorld(CENTER_X, CENTER_Y, -1.5), Color: Color3.fromHex("1c1830"), Material: Enum.Material.SmoothPlastic }, f);
+		part({ Size: new Vector3(h * 2 * S + 3, 1, h * 2 * S + 3), Position: toWorld(RING.x, RING.y, -0.6), Color: Color3.fromHex("2a2a40"), Material: Enum.Material.SmoothPlastic }, f);
+		part({ Size: new Vector3(h * 2 * S, 1, h * 2 * S), Position: toWorld(RING.x, RING.y, -0.5), Color: Color3.fromHex("d9d2c4"), Material: Enum.Material.Fabric }, f);
+		const corner = (sx: number, sy: number, c: Color3) =>
+			part({ Size: new Vector3(0.8, 4, 0.8), Position: toWorld(RING.x + sx * h, RING.y + sy * h, 2), Color: c, Material: Enum.Material.Metal }, f);
+		corner(-1, -1, RED);
+		corner(1, 1, BLUE);
+		corner(1, -1, new Color3(0.9, 0.9, 0.9));
+		corner(-1, 1, new Color3(0.9, 0.9, 0.9));
+		for (const [i, y] of [[0, 1.2], [1, 2.2], [2, 3.2]] as const) {
+			const c = i === 1 ? new Color3(1, 1, 1) : RED;
+			part({ Size: new Vector3(h * 2 * S, 0.15, 0.15), Position: new Vector3(RING.x * S, y, (RING.y - h) * S), Color: c, Material: Enum.Material.Neon }, f);
+			part({ Size: new Vector3(h * 2 * S, 0.15, 0.15), Position: new Vector3(RING.x * S, y, (RING.y + h) * S), Color: c, Material: Enum.Material.Neon }, f);
+			part({ Size: new Vector3(0.15, 0.15, h * 2 * S), Position: new Vector3((RING.x - h) * S, y, RING.y * S), Color: c, Material: Enum.Material.Neon }, f);
+			part({ Size: new Vector3(0.15, 0.15, h * 2 * S), Position: new Vector3((RING.x + h) * S, y, RING.y * S), Color: c, Material: Enum.Material.Neon }, f);
+		}
+	}
+
+	private buildMap(m: ClassicMap) {
+		const f = this.arena;
+		const th = m.theme;
+		const col = (hex: string) => Color3.fromHex(hex.gsub("#", "")[0]);
+		const w = m.cols * BLOCK;
+		const h = m.rows * BLOCK;
+		part({ Size: new Vector3(w * S + 6, 1, h * S + 6), Position: toWorld(m.ox + w / 2, m.oy + h / 2, -0.6), Color: col(th.wall), Material: Enum.Material.Slate }, f);
+		part({ Size: new Vector3(w * S, 1, h * S), Position: toWorld(m.ox + w / 2, m.oy + h / 2, -0.5), Color: col(th.floor), Material: Enum.Material.Grass }, f);
+		const style: Record<number, { color: Color3; height: number; mat: Enum.Material; transparency?: number }> = {
+			[T_WALL]: { color: col(th.wallTop), height: 3, mat: Enum.Material.Brick },
+			[T_CRATE]: { color: col(th.crateTop), height: 2, mat: Enum.Material.WoodPlanks },
+			[T_FENCE]: { color: col(th.fenceTop), height: 1.4, mat: Enum.Material.Wood },
+			[T_BUSH]: { color: col(th.bush), height: 1.8, mat: Enum.Material.LeafyGrass, transparency: 0.15 },
+			[T_WATER]: { color: col(th.water), height: 0.1, mat: Enum.Material.Glass, transparency: 0.25 },
+		};
+		// Neighbouring tiles of one kind in a row become one part.
+		for (let row = 0; row < m.rows; row++) {
+			let c = 0;
+			while (c < m.cols) {
+				const t = m.tiles[row * m.cols + c];
+				let len = 1;
+				while (c + len < m.cols && m.tiles[row * m.cols + c + len] === t) len++;
+				const st = style[t];
+				if (t !== T_FLOOR && st) {
+					const x = m.ox + (c + len / 2) * BLOCK;
+					const y = m.oy + (row + 0.5) * BLOCK;
+					part({ Size: new Vector3(len * BLOCK * S, st.height, BLOCK * S), Position: toWorld(x, y, st.height / 2 - 0.05), Color: st.color, Material: st.mat, Transparency: st.transparency ?? 0 }, f);
+				} else if (t === T_FLOOR && (row + c) % 2 === 0) {
+					// Checker squares on the floor, like the web maps.
+					for (let k = 0; k < len; k++) {
+						if ((row + c + k) % 2 !== 0) continue;
+						part({ Size: new Vector3(BLOCK * S, 0.05, BLOCK * S), Position: toWorld(m.ox + (c + k + 0.5) * BLOCK, m.oy + (row + 0.5) * BLOCK, 0.01), Color: col(th.floor2), Material: Enum.Material.Grass }, f);
+					}
+				}
+				c += len;
+			}
+		}
+	}
+
+	private updateStorm(snap: Snapshot) {
+		if (snap.stage !== "royale" || snap.phase !== "fight") {
+			if (this.storm) for (const p of this.storm) p.Transparency = 1;
+			return;
+		}
+		if (!this.storm) {
+			this.storm = [];
+			for (let i = 0; i < 48; i++) this.storm.push(part({ Color: Color3.fromHex("8a3cff"), Material: Enum.Material.Neon, Transparency: 0.4 }, this.arena));
+		}
+		const r = royaleRadius(snap.phaseTimer);
+		const m = areaOf("royale") as ClassicMap;
+		const cx = m.ox + (m.cols * BLOCK) / 2;
+		const cy = m.oy + (m.rows * BLOCK) / 2;
+		const n = this.storm.size();
+		for (let i = 0; i < n; i++) {
+			const a = (i / n) * math.pi * 2;
+			const seg = ((2 * math.pi * r) / n) * S;
+			const p = this.storm[i];
+			p.Transparency = r > 4000 ? 1 : 0.4;
+			p.Size = new Vector3(seg, 3, 0.3);
+			p.CFrame = new CFrame(toWorld(cx + math.cos(a) * r, cy + math.sin(a) * r, 1.5)).mul(CFrame.Angles(0, -a + math.pi / 2, 0));
+		}
+	}
+
+	// ---------------------------------------------------------------- updates
+
+	/** A new snapshot arrived: things start gliding from where they are to the new spots. */
+	apply(snap: Snapshot) {
+		this.buildArena(snap);
+		this.updateStorm(snap);
+		this.lerpT = 0;
+		const me = snap.players.find((r) => r[P.id] === snap.you);
+		const myTeam = me ? (me[P.team] as number) : -1;
+		const area = areaOf(snap.stage, snap.map);
+		const map = typeIs(area, "table") ? (area as ClassicMap) : undefined;
+
+		const seen = new Set<string>();
+		for (const r of snap.players) {
+			const id = r[P.id] as string;
+			const flags = r[P.flags] as number;
+			const dead = (flags & FLAG.dead) !== 0;
+			const owner = r[P.owner] as string;
+			const ally = id === snap.you || owner === snap.you || (myTeam > 0 && r[P.team] === myTeam && snap.stage === "classic");
+			// Classic / Royale: foes hiding in tall grass stay hidden unless we are close enough to see in.
+			const x = r[P.x] as number;
+			const y = r[P.y] as number;
+			const hidden = (flags & FLAG.vanish) !== 0 && !ally;
+			const bushHidden = !!map && !ally && me !== undefined && inBush(map, x, y) && !seesInto(map, me[P.x] as number, me[P.y] as number, x, y);
+			if (dead || hidden || bushHidden || (flags & FLAG.late) !== 0) continue;
+			seen.add(id);
+			this.updateHero(id, r, ally, id === snap.you);
+		}
+		for (const [id, v] of this.heroes) if (!seen.has(id)) {
+			v.root.Destroy();
+			this.heroes.delete(id);
+		}
+		const myRow = me && ((me[P.flags] as number) & FLAG.dead) === 0 ? me : undefined;
+		if (myRow) this.focus = new Vector2(myRow[P.x] as number, myRow[P.y] as number);
+		else if (snap.stage === "classic" || snap.stage === "royale") {
+			const m2 = area as ClassicMap;
+			if (typeIs(area, "table")) this.focus = new Vector2(m2.ox + (m2.cols * BLOCK) / 2, m2.oy + (m2.rows * BLOCK) / 2);
+		} else this.focus = new Vector2(CENTER_X, CENTER_Y);
+
+		this.syncThings(this.enemies, snap.enemies, E.id, (r) => this.newEnemy(r), (v, r) => this.updateEnemy(v, r));
+		this.syncThings(this.bullets, snap.bullets, B.id, (r) => this.newBullet(r), (v, r) => {
+			v.from = this.currentPos(v);
+			v.to = new Vector2(r[B.x] as number, r[B.y] as number);
+		});
+		this.syncThings(this.zones, snap.zones, Z.id, (r) => this.newZone(r), (v, r) => this.updateZone(v, r));
+	}
+
+	private currentPos(v: { from: Vector2; to: Vector2 }) {
+		return v.from.Lerp(v.to, math.min(1, this.lerpT));
+	}
+
+	private syncThings(views: Map<string, ThingView>, rows: Row[], idIdx: number, make: (r: Row) => ThingView, update: (v: ThingView, r: Row) => void) {
+		const seen = new Set<string>();
+		for (const r of rows) {
+			const id = r[idIdx] as string;
+			seen.add(id);
+			let v = views.get(id);
+			if (!v) {
+				v = make(r);
+				views.set(id, v);
+			}
+			update(v, r);
+		}
+		for (const [id, v] of views) if (!seen.has(id)) {
+			v.part.Destroy();
+			views.delete(id);
+		}
+	}
+
+	private updateHero(id: string, r: Row, ally: boolean, mine: boolean) {
+		const hero = r[P.hero] as string;
+		const aim = r[P.aim] as number;
+		const mirrored = math.cos(aim) < -0.05;
+		let v = this.heroes.get(id);
+		if (!v || v.hero !== hero) {
+			v?.root.Destroy();
+			v = this.newHero(id, r, mine);
+			this.heroes.set(id, v);
+		}
+		if (v.mirrored !== mirrored) {
+			v.pic.Destroy();
+			v.pic = heroBillboard(hero, mirrored);
+			v.pic.Adornee = v.root;
+			v.pic.Parent = v.root;
+			v.mirrored = mirrored;
+		}
+		v.from = v.from.Lerp(v.to, math.min(1, this.lerpT));
+		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
+		const hp = r[P.hp] as number;
+		const maxHp = math.max(1, r[P.maxHp] as number);
+		v.hpFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1);
+		v.hpFill.BackgroundColor3 = mine ? Color3.fromHex("4ade80") : ally ? Color3.fromHex("60a5fa") : Color3.fromHex("ef4444");
+		v.ring.Color = mine ? Color3.fromHex("facc15") : ally ? BLUE : RED;
+		const stunned = (r[P.stun] as number) > 0;
+		v.name.Text = `${r[P.name]}${stunned ? "  ★" : ""}`;
+		if (math.abs(hp - v.lastHp) > 0.5) this.onHurt?.(v.to.X, v.to.Y, v.lastHp - hp, mine);
+		v.lastHp = hp;
+		const seqs: [number, "attack" | "skill" | "skill2"][] = [
+			[r[P.attackSeq] as number, "attack"],
+			[r[P.skillSeq] as number, "skill"],
+			[r[P.skill2Seq] as number, "skill2"],
+		];
+		if (seqs[0][0] !== v.attackSeq) this.onCast?.(v.to.X, v.to.Y, aim, "attack", hero);
+		if (seqs[1][0] !== v.skillSeq) this.onCast?.(v.to.X, v.to.Y, aim, "skill", hero);
+		if (seqs[2][0] !== v.skill2Seq) this.onCast?.(v.to.X, v.to.Y, aim, "skill2", hero);
+		v.attackSeq = seqs[0][0];
+		v.skillSeq = seqs[1][0];
+		v.skill2Seq = seqs[2][0];
+		const flags = r[P.flags] as number;
+		v.pic.Enabled = true;
+		v.ring.Transparency = (flags & FLAG.barrier) !== 0 ? 0.1 : 0.35;
+	}
+
+	private newHero(id: string, r: Row, mine: boolean): HeroView {
+		const hero = r[P.hero] as string;
+		const x = r[P.x] as number;
+		const y = r[P.y] as number;
+		const root = part({ Name: id, Size: new Vector3(0.2, 0.2, 0.2), Transparency: 1, Position: toWorld(x, y, 0) }, this.folder);
+		const ring = part({ Shape: Enum.PartType.Cylinder, Size: new Vector3(0.1, PLAYER_RADIUS * 2.4 * S, PLAYER_RADIUS * 2.4 * S), CFrame: new CFrame(toWorld(x, y, 0.06)).mul(CFrame.Angles(0, 0, math.pi / 2)), Material: Enum.Material.Neon, Transparency: 0.35 }, root);
+		const pic = heroBillboard(hero, false);
+		pic.Adornee = root;
+		pic.Parent = root;
+		const info = new Instance("BillboardGui");
+		const size = spriteStuds(hero);
+		info.Size = UDim2.fromOffset(120, 34);
+		info.StudsOffsetWorldSpace = new Vector3(0, size.Y + 0.6, 0);
+		info.Adornee = root;
+		info.LightInfluence = 0;
+		info.Parent = root;
+		const name = label(heroOf(hero).name, 12);
+		name.Size = new UDim2(1, 0, 0, 16);
+		name.Parent = info;
+		const bar = new Instance("Frame");
+		bar.Size = new UDim2(0.7, 0, 0, 7);
+		bar.Position = new UDim2(0.15, 0, 0, 20);
+		bar.BackgroundColor3 = Color3.fromHex("1f1f2a");
+		bar.BorderSizePixel = 0;
+		bar.Parent = info;
+		const fill = new Instance("Frame");
+		fill.BorderSizePixel = 0;
+		fill.Size = UDim2.fromScale(1, 1);
+		fill.Parent = bar;
+		const pos = new Vector2(x, y);
+		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, from: pos, to: pos, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
+	}
+
+	private newEnemy(r: Row): ThingView {
+		const kind = r[E.kind] as string;
+		const def = ENEMIES[kind as keyof typeof ENEMIES];
+		const radius = (def?.radius ?? 8) * 1.5;
+		const x = r[E.x] as number;
+		const y = r[E.y] as number;
+		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(radius * 2 * S), Position: toWorld(x, y, radius * S), Color: kindColor(kind), Material: Enum.Material.SmoothPlastic }, this.folder);
+		const info = new Instance("BillboardGui");
+		info.Size = UDim2.fromOffset(110, 30);
+		info.StudsOffsetWorldSpace = new Vector3(0, radius * S + 1, 0);
+		info.LightInfluence = 0;
+		info.Parent = p;
+		const name = label(def?.boss ? string.upper(kind) : "", def?.boss ? 14 : 10, def?.boss ? Color3.fromHex("fca5a5") : undefined);
+		name.Size = new UDim2(1, 0, 0, 14);
+		name.Parent = info;
+		const bar = new Instance("Frame");
+		bar.Name = "Bar";
+		bar.Size = new UDim2(def?.boss ? 1 : 0.5, 0, 0, 5);
+		bar.Position = new UDim2(def?.boss ? 0 : 0.25, 0, 0, 16);
+		bar.BackgroundColor3 = Color3.fromHex("1f1f2a");
+		bar.BorderSizePixel = 0;
+		bar.Parent = info;
+		const fill = new Instance("Frame");
+		fill.Name = "Fill";
+		fill.BorderSizePixel = 0;
+		fill.BackgroundColor3 = Color3.fromHex("ef4444");
+		fill.Size = UDim2.fromScale(1, 1);
+		fill.Parent = bar;
+		const pos = new Vector2(x, y);
+		return { part: p, from: pos, to: pos, extra: fill };
+	}
+
+	private updateEnemy(v: ThingView, r: Row) {
+		v.from = this.currentPos(v);
+		v.to = new Vector2(r[E.x] as number, r[E.y] as number);
+		const fill = v.extra as Frame;
+		fill.Size = UDim2.fromScale(math.clamp((r[E.hp] as number) / math.max(1, r[E.maxHp] as number), 0, 1), 1);
+		v.part.Material = (r[E.hitFlash] as number) > 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
+	}
+
+	private newBullet(r: Row): ThingView {
+		const kind = r[B.kind] as string;
+		const hostile = r[B.hostile] === true;
+		const bits = kind.split(":");
+		const size = bits[0] === "fxo" ? math.clamp((tonumber(bits[3]) ?? 4) * 0.25, 0.4, 2.5) : 0.7;
+		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(size), Color: hostile ? Color3.fromHex("ff5a3c") : kindColor(kind), Material: Enum.Material.Neon, Position: toWorld(r[B.x] as number, r[B.y] as number, 1.2) }, this.folder);
+		const pos = new Vector2(r[B.x] as number, r[B.y] as number);
+		return { part: p, from: pos, to: pos };
+	}
+
+	private newZone(r: Row): ThingView {
+		const kind = r[Z.kind] as string;
+		const p = part({ Color: kindColor(kind), Material: Enum.Material.Neon, Transparency: 0.6 }, this.folder);
+		const pos = new Vector2(r[Z.x] as number, r[Z.y] as number);
+		const v = { part: p, from: pos, to: pos };
+		this.shapeZone(v, r);
+		return v;
+	}
+
+	private shapeZone(v: ThingView, r: Row) {
+		const kind = r[Z.kind] as string;
+		const bits = kind.split(":");
+		const x = r[Z.x] as number;
+		const y = r[Z.y] as number;
+		const life = r[Z.life] as number;
+		const maxLife = math.max(0.001, r[Z.maxLife] as number);
+		const fade = maxLife > 1e6 ? 1 : math.clamp(life / maxLife, 0, 1);
+		if (bits[0] === "fxl") {
+			// A lane: a strip from (x, y) along the angle.
+			const a = tonumber(bits[3]) ?? 0;
+			const len = tonumber(bits[4]) ?? 40;
+			const w = tonumber(bits[5]) ?? 10;
+			const mid = toWorld(x + (math.cos(a) * len) / 2, y + (math.sin(a) * len) / 2, 0.15);
+			v.part.Shape = Enum.PartType.Block;
+			v.part.Size = new Vector3(len * S, 0.1, w * S);
+			v.part.CFrame = new CFrame(mid).mul(CFrame.Angles(0, -a, 0));
+		} else {
+			const d = math.max(0.4, (r[Z.radius] as number) * 2 * S);
+			v.part.Shape = Enum.PartType.Cylinder;
+			v.part.Size = new Vector3(0.1, d, d);
+			v.part.CFrame = new CFrame(toWorld(x, y, 0.12)).mul(CFrame.Angles(0, 0, math.pi / 2));
+		}
+		v.part.Transparency = 1 - 0.45 * fade;
+		v.from = new Vector2(x, y);
+		v.to = v.from;
+	}
+
+	private updateZone(v: ThingView, r: Row) {
+		this.shapeZone(v, r);
+	}
+
+	/** Every frame: glide everything toward its latest spot. */
+	step(dt: number) {
+		this.lerpT = math.min(1, this.lerpT + dt * 20); // one snapshot (1/20 s) to catch up
+		for (const [, v] of this.heroes) {
+			const p = v.from.Lerp(v.to, this.lerpT);
+			v.root.CFrame = new CFrame(toWorld(p.X, p.Y, 0));
+			v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.06)).mul(CFrame.Angles(0, 0, math.pi / 2));
+		}
+		for (const [, v] of this.enemies) {
+			const p = this.currentPos(v);
+			v.part.Position = toWorld(p.X, p.Y, v.part.Size.Y / 2);
+		}
+		for (const [, v] of this.bullets) {
+			const p = this.currentPos(v);
+			v.part.Position = toWorld(p.X, p.Y, 1.2);
+		}
+	}
+
+	/** Where the camera should look: the own hero, smoothed. */
+	heroAt(id: string): Vector2 | undefined {
+		const v = this.heroes.get(id);
+		return v ? v.from.Lerp(v.to, this.lerpT) : undefined;
+	}
+}
+

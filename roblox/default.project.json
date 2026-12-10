@@ -7,21 +7,31 @@
         "$path": "include",
         "node_modules": {
           "$className": "Folder",
-          "@rbxts": { "$path": "node_modules/@rbxts" }
+          "@rbxts": {
+            "$path": "node_modules/@rbxts"
+          }
         }
       },
-      "Riftborn": { "$path": "out/shared" }
+      "Riftborn": {
+        "$path": "out/shared"
+      }
     },
     "ServerScriptService": {
-      "Riftborn": { "$path": "out/server" }
+      "Riftborn": {
+        "$path": "out/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Riftborn": { "$path": "out/client" }
-      },
-      "$properties": { "CameraMaxZoomDistance": 400 }
+        "Riftborn": {
+          "$path": "out/client"
+        }
+      }
     },
-    "Players": { "$properties": { "CharacterAutoLoads": false } },
-    "Workspace": { "$properties": { "FilteredStreaming": false } }
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    }
   }
 }
