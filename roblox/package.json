@@ -1,0 +1,23 @@
+{
+  "name": "riftborn-roblox",
+  "private": true,
+  "description": "Riftborn on Roblox: the shared TypeScript game code compiled to Luau with roblox-ts.",
+  "scripts": {
+    "port": "node tools/port-web.mjs && node tools/port-shared.mjs && node tools/embed-sprites.mjs",
+    "build": "npm run port && rbxtsc",
+    "place": "npm run build && rojo build -o Riftborn.rbxlx",
+    "serve": "rojo serve",
+    "test": "lune run test/headless.luau fuzz",
+    "grounds": "node tools/render-grounds.mjs && node tools/embed-grounds.mjs",
+    "textures": "node tools/render-textures.mjs && node tools/embed-textures.mjs"
+  },
+  "devDependencies": {
+    "@rbxts/compiler-types": "3.0.0-types.0",
+    "@rbxts/types": "^1.0.965",
+    "roblox-ts": "3.0.0",
+    "typescript": "5.5.3"
+  },
+  "dependencies": {
+    "@rbxts/services": "^1.6.0"
+  }
+}

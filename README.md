@@ -80,6 +80,10 @@ The repo is ready to host on [Render](https://render.com) for free. `render.yaml
 
 Every push to `main` redeploys automatically. On the free plan the server sleeps after 15 minutes with no players, so the first visit after a break takes about a minute to wake up.
 
+## Roblox
+
+The same game also runs on Roblox: `roblox/` compiles `shared/` to Luau with roblox-ts. See [roblox/README.md](roblox/README.md) for how to build it and publish it from Roblox Studio.
+
 ## Run it
 
 You need [Node.js](https://nodejs.org/) 20 or newer.

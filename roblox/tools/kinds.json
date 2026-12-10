@@ -1,0 +1,1607 @@
+{
+ "doraemon": {
+  "bullets": [
+   "air",
+   "bullet",
+   "fxo:orb:c080ff:2",
+   "fxo:orb:c080ff:3",
+   "knife"
+  ],
+  "zones": [
+   "parry"
+  ]
+ },
+ "rudeus": {
+  "bullets": [
+   "bluebolt",
+   "fxo:orb:7080a0:6",
+   "stone"
+  ],
+  "zones": [
+   "frost",
+   "fxl:grab:80a0c0:#:#:#",
+   "hurricane",
+   "ice",
+   "parry"
+  ]
+ },
+ "ricardo": {
+  "bullets": [
+   "fxo:orb:ffe860:3"
+  ],
+  "zones": [
+   "fx:puff:7fc8ff",
+   "fx:spin:7fc8ff",
+   "fxl:beam:ffe860:#:#:#",
+   "fxl:dash:fff080:#:#:#",
+   "fxl:slash:7fc8ff:#:#:#",
+   "fxl:slash:a0d8ff:#:#:#",
+   "fxl:slash:ffffff:#:#:#",
+   "parry"
+  ]
+ },
+ "thorfinn": {
+  "bullets": [
+   "fxo:star:ff60c0:3",
+   "knife"
+  ],
+  "zones": [
+   "fx:puff:ff60c0",
+   "fx:shock:4020a0",
+   "fxc:c0e0ff:#:#",
+   "fxl:chain:ff60c0:#:#:#",
+   "parry"
+  ]
+ },
+ "healer": {
+  "bullets": [
+   "fxo:orb:d8b070:3",
+   "holy"
+  ],
+  "zones": [
+   "fx:burst:d8b070",
+   "fx:shock:d8b070",
+   "fx:vortex:3a8cff",
+   "fxd:pillar:d8b070",
+   "fxf:sand:d8b070",
+   "fxl:dash:3a8cff:#:#:#",
+   "fxl:tidal:3a8cff:#:#:#",
+   "parry",
+   "totem"
+  ]
+ },
+ "fern": {
+  "bullets": [
+   "fxo:orb:c080ff:2",
+   "fxo:orb:c080ff:3",
+   "fxo:star:ff60c0:3"
+  ],
+  "zones": [
+   "fx:puff:ff60c0",
+   "fxf:dark:6020a0",
+   "fxl:chain:ff60c0:#:#:#",
+   "fxl:grab:6020a0:#:#:#",
+   "parry"
+  ]
+ },
+ "superman": {
+  "bullets": [],
+  "zones": [
+   "fxc:ff7020:#:#",
+   "palm",
+   "revive"
+  ]
+ },
+ "trainer": {
+  "bullets": [
+   "dragonfire",
+   "fxo:orb:60c0ff:4",
+   "pebble"
+  ],
+  "zones": [
+   "build",
+   "fx:heal:60c0ff",
+   "fxf:dark:3060c0",
+   "parry",
+   "quake"
+  ]
+ },
+ "agamemnon": {
+  "bullets": [
+   "axe"
+  ],
+  "zones": [
+   "boom",
+   "fx:shock:#",
+   "fxl:slash:ff2020:#:#:#",
+   "parry",
+   "trojan"
+  ]
+ },
+ "mossgolem": {
+  "bullets": [
+   "fxo:spike:9a6a3a:4"
+  ],
+  "zones": [
+   "bolt",
+   "roots",
+   "thunderlane"
+  ]
+ },
+ "robot": {
+  "bullets": [
+   "air",
+   "bluebolt",
+   "bullet"
+  ],
+  "zones": [
+   "fxc:b0c0d0:#:#",
+   "fxl:eye:ffffff:#:#:#",
+   "parry"
+  ]
+ },
+ "saitama": {
+  "bullets": [
+   "ball"
+  ],
+  "zones": [
+   "confetti",
+   "confettiboom",
+   "jackbox",
+   "jackpop",
+   "parry",
+   "smoke"
+  ]
+ },
+ "frieren": {
+  "bullets": [
+   "fxo:blade:c0e8ff:3",
+   "fxo:orb:e0e0ff:3"
+  ],
+  "zones": [
+   "fx:burst:c0e8ff",
+   "fxc:c8e0ff:#:#",
+   "fxd:icefall:c0e8ff",
+   "fxf:flowerbed:ffd0dc",
+   "fxf:lotus:c0e8ff",
+   "fxl:wave:e0f0ff:#:#:#",
+   "fxl:zoltrak:b8a0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "zoro": {
+  "bullets": [
+   "fxo:orb:ff4010:5"
+  ],
+  "zones": [
+   "domain",
+   "fx:burst:60ff90",
+   "fx:spin:30d060",
+   "fx:spin:60ff90",
+   "fxf:flames:ff3000",
+   "fxl:dash:30d060:#:#:#",
+   "parry"
+  ]
+ },
+ "madara": {
+  "bullets": [
+   "ember",
+   "fxo:orb:f0f0f0:3",
+   "fxo:orb:ff4000:4"
+  ],
+  "zones": [
+   "anvil",
+   "fx:burst:8a5a3a",
+   "fxc:3060ff:#:#",
+   "fxd:meteor:8a5a3a",
+   "landing",
+   "parry"
+  ]
+ },
+ "piccolo": {
+  "bullets": [
+   "bullet",
+   "card1",
+   "card3",
+   "card5",
+   "card6",
+   "card7",
+   "card8"
+  ],
+  "zones": [
+   "fx:heal:50c050",
+   "fx:puff:60c0ff",
+   "fxf:light:60c0ff",
+   "fxl:bolt:ffe040:#:#:#",
+   "fxl:eye:60c0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "mahito": {
+  "bullets": [
+   "air",
+   "bullet",
+   "fxo:orb:7080a0:6",
+   "fxo:spike:9a6a3a:4"
+  ],
+  "zones": [
+   "fxl:grab:80a0c0:#:#:#",
+   "parry"
+  ]
+ },
+ "souji": {
+  "bullets": [
+   "dragonfire",
+   "wave"
+  ],
+  "zones": [
+   "fx:puff:7fc8ff",
+   "fx:spin:7fc8ff",
+   "fxl:slash:7fc8ff:#:#:#",
+   "fxl:slash:a0d8ff:#:#:#",
+   "fxl:slash:ffffff:#:#:#",
+   "parry"
+  ]
+ },
+ "roy": {
+  "bullets": [
+   "fxo:orb:ff4000:4",
+   "fxo:orb:ff7020:3",
+   "fxo:orb:ff7a20:5"
+  ],
+  "zones": [
+   "fx:burst:8a5a3a",
+   "fx:burst:ff7020",
+   "fx:heal:ff70c0",
+   "fxc:3060ff:#:#",
+   "fxc:ff70c0:#:#",
+   "fxd:meteor:8a5a3a",
+   "fxd:pillar:ff7020",
+   "fxf:flames:ff5010",
+   "fxf:flames:ff7a20",
+   "fxl:wave:ff5010:#:#:#",
+   "parry"
+  ]
+ },
+ "subaru": {
+  "bullets": [
+   "fxo:orb:8ad8ff:3",
+   "fxo:orb:ff5020:3"
+  ],
+  "zones": [
+   "fx:burst:ff5020",
+   "fx:puff:#",
+   "fx:puff:8080ff",
+   "fx:shock:8080ff",
+   "fxc:ff5020:#:#",
+   "fxf:mist:#",
+   "fxl:wave:a0e8ff:#:#:#",
+   "ignite",
+   "parry"
+  ]
+ },
+ "tanjiro": {
+  "bullets": [
+   "fxo:orb:ffb040:3",
+   "snipe"
+  ],
+  "zones": [
+   "fx:burst:ff7020",
+   "fxc:ffd080:#:#",
+   "fxl:beam:ff9020:#:#:#",
+   "fxl:wave:3aa8ff:#:#:#",
+   "parry"
+  ]
+ },
+ "todoroki": {
+  "bullets": [
+   "fxo:hawkwave:ff3050:28",
+   "fxo:orb:8ad8ff:3",
+   "fxo:orb:ff5020:3"
+  ],
+  "zones": [
+   "fx:burst:ff5020",
+   "fxc:ff3050:#:#:hawkcut2",
+   "fxc:ff5020:#:#",
+   "fxc:ff6080:#:#:hawkcut1",
+   "fxl:wave:a0e8ff:#:#:#",
+   "ignite",
+   "parry"
+  ]
+ },
+ "doma": {
+  "bullets": [
+   "fxo:blade:c0e8ff:3",
+   "fxo:orb:c02040:3"
+  ],
+  "zones": [
+   "fx:burst:c0e8ff",
+   "fx:puff:7fc8ff",
+   "fx:spin:7fc8ff",
+   "fxd:icefall:c0e8ff",
+   "fxf:dark:#",
+   "fxf:lotus:c0e8ff",
+   "fxl:slash:7fc8ff:#:#:#",
+   "fxl:slash:a0d8ff:#:#:#",
+   "fxl:slash:ffffff:#:#:#",
+   "parry"
+  ]
+ },
+ "shinobu": {
+  "bullets": [
+   "fxo:orb:d8b070:3",
+   "fxo:orb:ffb040:3"
+  ],
+  "zones": [
+   "fx:burst:d8b070",
+   "fx:shock:d8b070",
+   "fxc:ffd080:#:#",
+   "fxd:pillar:d8b070",
+   "fxf:mist:80ff80",
+   "fxf:sand:d8b070",
+   "fxl:beam:ff9020:#:#:#",
+   "fxl:dash:c080ff:#:#:#",
+   "parry"
+  ]
+ },
+ "garou": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:fff4d0",
+   "fx:shock:4020a0",
+   "fxc:c0e0ff:#:#",
+   "fxd:meteor:fff4d0",
+   "fxl:dash:ff3030:#:#:#",
+   "fxl:dash:fff0c0:#:#:#",
+   "fxl:slash:ff80c0:#:#:#",
+   "fxl:slash:fff0c0:#:#:#"
+  ]
+ },
+ "frieza": {
+  "bullets": [
+   "fxo:blade:ff60ff:7",
+   "fxo:orb:ff60ff:2",
+   "fxo:spike:ffffff:2",
+   "fxo:spike:ffffff:7"
+  ],
+  "zones": [
+   "fxc:c0c0a0:#:#",
+   "fxf:web:ff80c0:cage:bot",
+   "fxl:beam:ff40ff:#:#:#",
+   "fxl:slash:ff80c0:#:#:#",
+   "parry"
+  ]
+ },
+ "sukuna": {
+  "bullets": [
+   "fireball",
+   "fxo:spike:ff6a00:6",
+   "magic"
+  ],
+  "zones": [
+   "castle",
+   "domainx:p1:bot",
+   "fx:burst:c0a0ff",
+   "fxc:a040ff:#:#",
+   "fxd:bolt:c0a0ff",
+   "fxf:flames:ff5a00",
+   "fxl:dash:c0a0ff:#:#:#"
+  ]
+ },
+ "kizaru": {
+  "bullets": [
+   "fxo:orb:ffe860:3",
+   "wave"
+  ],
+  "zones": [
+   "dashkick",
+   "fxl:beam:ffe860:#:#:#",
+   "fxl:dash:fff080:#:#:#",
+   "parry"
+  ]
+ },
+ "genos": {
+  "bullets": [
+   "fxo:orb:ffb040:3",
+   "leaf",
+   "leafstorm"
+  ],
+  "zones": [
+   "fx:puff:6a2a8a",
+   "fxc:ffd080:#:#",
+   "fxl:beam:ff9020:#:#:#",
+   "parry",
+   "possess",
+   "reap",
+   "tree"
+  ]
+ },
+ "koro": {
+  "bullets": [],
+  "zones": [
+   "anchor",
+   "domain",
+   "fx:heal:ffe040",
+   "fx:puff:ffe040",
+   "fxc:ffe040:#:#",
+   "fxl:dash:ffe040:#:#:#"
+  ]
+ },
+ "edward": {
+  "bullets": [
+   "arrow",
+   "bigarrow",
+   "fxo:spike:a09080:6"
+  ],
+  "zones": [
+   "fxp:fist:a09080",
+   "landing",
+   "parry"
+  ]
+ },
+ "poseidon": {
+  "bullets": [
+   "stone"
+  ],
+  "zones": [
+   "frost",
+   "fx:vortex:3a8cff",
+   "fxl:dash:3a8cff:#:#:#",
+   "fxl:tidal:3a8cff:#:#:#",
+   "hurricane",
+   "ice",
+   "landing",
+   "parry"
+  ]
+ },
+ "gon": {
+  "bullets": [
+   "fxo:orb:a080ff:3",
+   "fxo:orb:e0e0ff:3"
+  ],
+  "zones": [
+   "fx:burst:a080ff",
+   "fx:burst:ffd040",
+   "fx:psychic:c060ff",
+   "fx:shock:ffd040",
+   "fxd:pillar:a080ff",
+   "fxf:flowerbed:ffd0dc",
+   "fxl:zoltrak:b8a0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "akainu": {
+  "bullets": [
+   "fxo:orb:ff4010:5",
+   "holy"
+  ],
+  "zones": [
+   "fxf:flames:ff3000",
+   "fxf:mist:80ff80",
+   "fxl:dash:c080ff:#:#:#",
+   "parry",
+   "totem"
+  ]
+ },
+ "naruto": {
+  "bullets": [],
+  "zones": [
+   "fx:puff:ffa030",
+   "fx:puff:ffffff",
+   "fx:spin:3ad8ff"
+  ]
+ },
+ "mihawk": {
+  "bullets": [
+   "fxo:hawkwave:ff3050:28",
+   "fxo:orb:ff7020:3"
+  ],
+  "zones": [
+   "fx:burst:ff7020",
+   "fxc:ff3050:#:#:hawkcut2",
+   "fxc:ff6080:#:#:hawkcut1",
+   "fxc:ff7020:#:#",
+   "fxd:pillar:ff7020",
+   "fxf:flames:ff5010",
+   "fxl:wave:ff5010:#:#:#",
+   "parry"
+  ]
+ },
+ "jinbe": {
+  "bullets": [
+   "fxo:blade:ff60ff:7",
+   "fxo:orb:ff60ff:2"
+  ],
+  "zones": [
+   "fx:burst:fff4d0",
+   "fx:shock:3a8aff",
+   "fxd:meteor:fff4d0",
+   "fxf:water:3a8aff",
+   "fxl:beam:ff40ff:#:#:#",
+   "fxl:dash:ff3030:#:#:#",
+   "fxl:wave:3a8aff:#:#:#",
+   "parry"
+  ]
+ },
+ "pain": {
+  "bullets": [
+   "fxo:spike:404050:3"
+  ],
+  "zones": [
+   "fx:burst:ffd040",
+   "fx:heal:ff80b0",
+   "fx:heal:ff80c0",
+   "fx:pull:6a5a8a",
+   "fx:shock:e0d0ff",
+   "fx:shock:ffd040",
+   "fxf:petals:ff80c0",
+   "parry"
+  ]
+ },
+ "hisoka": {
+  "bullets": [
+   "fxo:star:ff60c0:3"
+  ],
+  "zones": [
+   "fx:puff:ff60c0",
+   "fxl:chain:ff60c0:#:#:#",
+   "fxl:dash:fff0c0:#:#:#",
+   "fxl:slash:ff80c0:#:#:#",
+   "fxl:slash:fff0c0:#:#:#",
+   "parry"
+  ]
+ },
+ "asuna": {
+  "bullets": [
+   "note:C",
+   "note:D",
+   "note:E",
+   "note:F",
+   "note:G"
+  ],
+  "zones": [
+   "boom",
+   "build",
+   "craftbuff",
+   "fx:burst:a0f0ff",
+   "fxl:dash:a0f0ff:#:#:#",
+   "fxl:dash:fff0c0:#:#:#",
+   "fxl:slash:ff80c0:#:#:#",
+   "fxl:slash:fff0c0:#:#:#",
+   "parry",
+   "piano"
+  ]
+ },
+ "asta": {
+  "bullets": [],
+  "zones": [
+   "fx:heal:ffe0f0",
+   "fxc:#:#:#",
+   "fxl:dash:#:#:#:#",
+   "fxl:slash:#:#:#:#",
+   "whip"
+  ]
+ },
+ "ripper": {
+  "bullets": [
+   "fxo:blade:d0d0e0:3",
+   "laser",
+   "missile"
+  ],
+  "zones": [
+   "fx:puff:c01030",
+   "fxc:c01030:#:#",
+   "fxf:dark:6020a0",
+   "fxf:fog:8a1020:bot",
+   "fxf:fog:8a1020:p1",
+   "fxl:grab:6020a0:#:#:#",
+   "parry"
+  ]
+ },
+ "diablo": {
+  "bullets": [
+   "dragonfire",
+   "fxo:orb:c02040:3"
+  ],
+  "zones": [
+   "fx:heal:ff80b0",
+   "fx:heal:ff80c0",
+   "fx:spin:#",
+   "fxf:dark:#",
+   "fxf:petals:ff80c0",
+   "parry"
+  ]
+ },
+ "power": {
+  "bullets": [
+   "fxo:orb:ff7020:3"
+  ],
+  "zones": [
+   "blood",
+   "fx:burst:c01020",
+   "fx:burst:ff7020",
+   "fxd:pillar:ff7020",
+   "fxf:flames:ff5010",
+   "fxl:chain:c01020:#:#:#",
+   "fxl:pinkbeam:ff60d0:#:#:#",
+   "fxl:wave:ff5010:#:#:#",
+   "parry"
+  ]
+ },
+ "light": {
+  "bullets": [
+   "fxo:orb:f0f0f0:3",
+   "glitch"
+  ],
+  "zones": [
+   "fx:heal:ffe040",
+   "fx:puff:ffe040",
+   "fxc:ffe040:#:#",
+   "fxd:pillar:#",
+   "fxl:dash:ffe040:#:#:#",
+   "parry",
+   "petrify"
+  ]
+ },
+ "kaido": {
+  "bullets": [
+   "fxo:orb:ff7a20:5"
+  ],
+  "zones": [
+   "fx:heal:ff70c0",
+   "fxc:#:#:#",
+   "fxc:ff7020:#:#",
+   "fxc:ff70c0:#:#",
+   "fxf:flames:ff7a20",
+   "fxl:dash:#:#:#:#",
+   "parry"
+  ]
+ },
+ "brook": {
+  "bullets": [
+   "note:C",
+   "note:D",
+   "note:E",
+   "note:F",
+   "note:G"
+  ],
+  "zones": [
+   "fx:burst:a0f0ff",
+   "fx:burst:ffd040",
+   "fxc:ffd040:#:#",
+   "fxd:meteor:ffd040",
+   "fxl:dash:a0f0ff:#:#:#",
+   "fxl:dash:ffd040:#:#:#",
+   "parry",
+   "piano",
+   "sacrifice"
+  ]
+ },
+ "nagi": {
+  "bullets": [
+   "ball",
+   "fxo:orb:ffffff:5"
+  ],
+  "zones": [
+   "fx:shock:3a8aff",
+   "fxl:dash:#:#:#:#",
+   "fxl:wave:3050ff:#:#:#",
+   "parry",
+   "yoyo"
+  ]
+ },
+ "usopp": {
+  "bullets": [
+   "fxo:orb:6a4020:5",
+   "fxo:roach:3a2010:3",
+   "loki",
+   "pebble"
+  ],
+  "zones": [
+   "fx:burst:ff2020",
+   "fx:puff:ff4040",
+   "fxc:b0c0d0:#:#",
+   "fxd:skull:ff2020",
+   "fxl:eye:ffffff:#:#:#",
+   "parry"
+  ]
+ },
+ "gaara": {
+  "bullets": [
+   "fxo:orb:d8b070:3",
+   "leaf",
+   "leafstorm",
+   "stone"
+  ],
+  "zones": [
+   "frost",
+   "fx:burst:d8b070",
+   "fx:shock:d8b070",
+   "fxd:pillar:d8b070",
+   "fxf:sand:d8b070",
+   "hurricane",
+   "ice",
+   "tree"
+  ]
+ },
+ "doflamingo": {
+  "bullets": [
+   "fxo:spike:ffffff:2"
+  ],
+  "zones": [
+   "fxf:web:ff80c0:cage:p1",
+   "fxl:slash:ff80c0:#:#:#",
+   "parry",
+   "sacrifice",
+   "trojan"
+  ]
+ },
+ "tengen": {
+  "bullets": [
+   "bullet"
+  ],
+  "zones": [
+   "boom",
+   "fx:burst:ffd040",
+   "fx:heal:50c050",
+   "fxc:ffd040:#:#",
+   "fxd:meteor:ffd040",
+   "fxl:bolt:ffe040:#:#:#",
+   "fxl:dash:ffd040:#:#:#",
+   "parry",
+   "sticky"
+  ]
+ },
+ "rimuru": {
+  "bullets": [
+   "fxo:blade:c0e8ff:3",
+   "fxo:orb:60c0ff:4"
+  ],
+  "zones": [
+   "fx:burst:c0e8ff",
+   "fx:heal:60c0ff",
+   "fxd:icefall:c0e8ff",
+   "fxf:dark:3060c0",
+   "fxf:lotus:c0e8ff",
+   "parry"
+  ]
+ },
+ "gintoki": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:60ff90",
+   "fx:heal:ffe040",
+   "fx:heal:ffe0f0",
+   "fx:puff:ffe040",
+   "fx:spin:30d060",
+   "fx:spin:60ff90",
+   "fxc:ffe040:#:#",
+   "fxl:dash:30d060:#:#:#",
+   "fxl:dash:ffe040:#:#:#",
+   "fxl:slash:#:#:#:#"
+  ]
+ },
+ "crocodile": {
+  "bullets": [
+   "fxo:orb:c8a060:3"
+  ],
+  "zones": [
+   "fx:shock:3a8aff",
+   "fx:shock:4020a0",
+   "fxc:c0e0ff:#:#",
+   "fxf:sand:c8a060",
+   "fxf:water:3a8aff",
+   "fxl:wave:3a8aff:#:#:#",
+   "fxl:wave:c8a060:#:#:#",
+   "parry"
+  ]
+ },
+ "law": {
+  "bullets": [
+   "fxo:hawkwave:ff3050:28"
+  ],
+  "zones": [
+   "blood",
+   "fx:burst:c01020",
+   "fx:puff:60c0ff",
+   "fxc:ff3050:#:#:hawkcut2",
+   "fxc:ff6080:#:#:hawkcut1",
+   "fxf:light:60c0ff",
+   "fxl:chain:c01020:#:#:#",
+   "fxl:eye:60c0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "angrybird": {
+  "bullets": [
+   "fxo:spike:ffffff:2",
+   "note:C",
+   "note:D",
+   "note:E",
+   "note:F",
+   "note:G"
+  ],
+  "zones": [
+   "fx:burst:a0f0ff",
+   "fx:burst:fff4d0",
+   "fxd:meteor:fff4d0",
+   "fxf:web:ff80c0:cage:bot",
+   "fxl:dash:a0f0ff:#:#:#",
+   "fxl:dash:ff3030:#:#:#",
+   "fxl:slash:ff80c0:#:#:#",
+   "parry",
+   "piano"
+  ]
+ },
+ "nezuko": {
+  "bullets": [],
+  "zones": [
+   "fxf:flames:ff3a8a"
+  ]
+ },
+ "whitebeard": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:ffe060",
+   "fx:puff:ffe060",
+   "fx:shock:f0f0ff",
+   "fx:spin:c0f0f0",
+   "fxc:e0f0ff:#:#",
+   "fxf:fog:c0f0f0:bot",
+   "fxl:beam:40a8ff:#:#:#"
+  ]
+ },
+ "shanks": {
+  "bullets": [
+   "firebolt"
+  ],
+  "zones": [
+   "boom",
+   "embers",
+   "firetrail",
+   "flame",
+   "fx:shock:#",
+   "fxl:slash:ff2020:#:#:#",
+   "meteor",
+   "palm",
+   "parry"
+  ]
+ },
+ "blackbeard": {
+  "bullets": [],
+  "zones": [
+   "fxf:dark:6020a0",
+   "fxl:grab:6020a0:#:#:#"
+  ]
+ },
+ "sasuke": {
+  "bullets": [
+   "ember"
+  ],
+  "zones": [
+   "anvil",
+   "fx:burst:c0a0ff",
+   "fxc:a040ff:#:#",
+   "fxd:bolt:c0a0ff",
+   "fxl:dash:c0a0ff:#:#:#",
+   "landing",
+   "parry"
+  ]
+ },
+ "ichigo": {
+  "bullets": [
+   "fxo:orb:a080ff:3",
+   "laser"
+  ],
+  "zones": [
+   "fx:burst:a080ff",
+   "fx:psychic:c060ff",
+   "fxd:pillar:a080ff",
+   "fxl:dash:#:#:#:#",
+   "fxl:wave:3050ff:#:#:#",
+   "parry"
+  ]
+ },
+ "maki": {
+  "bullets": [
+   "fxo:spike:ffffff:7"
+  ],
+  "zones": [
+   "boom",
+   "fxc:c0c0a0:#:#",
+   "parry",
+   "trojan"
+  ]
+ },
+ "muichiro": {
+  "bullets": [
+   "bullet"
+  ],
+  "zones": [
+   "boom",
+   "fx:puff:#",
+   "fx:puff:8080ff",
+   "fx:shock:8080ff",
+   "fx:spin:c0f0f0",
+   "fxf:fog:c0f0f0:p1",
+   "fxf:mist:#",
+   "parry",
+   "sticky"
+  ]
+ },
+ "minato": {
+  "bullets": [
+   "fxo:spike:a09080:6",
+   "fxo:spike:ffe040:3",
+   "knife"
+  ],
+  "zones": [
+   "fx:burst:ff2040",
+   "fx:puff:ffe040",
+   "fxc:#:#:#",
+   "fxc:4060ff:#:#",
+   "fxc:8090ff:#:#",
+   "fxc:ffe040:#:#",
+   "fxp:fist:a09080",
+   "kunai:#:p1",
+   "parry"
+  ]
+ },
+ "obito": {
+  "bullets": [
+   "fxo:blade:d0d0e0:3",
+   "fxo:orb:c080ff:2",
+   "fxo:orb:c080ff:3",
+   "fxo:spike:9a6a3a:4"
+  ],
+  "zones": [
+   "fx:puff:c01030",
+   "fxc:c01030:#:#",
+   "fxf:fog:8a1020:bot",
+   "parry"
+  ]
+ },
+ "chopper": {
+  "bullets": [
+   "fxo:orb:60c0ff:4",
+   "fxo:orb:e0e0ff:3"
+  ],
+  "zones": [
+   "fx:heal:60c0ff",
+   "fx:heal:ff80b0",
+   "fx:heal:ff80c0",
+   "fxf:dark:3060c0",
+   "fxf:flowerbed:ffd0dc",
+   "fxf:petals:ff80c0",
+   "fxl:zoltrak:b8a0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "goku": {
+  "bullets": [
+   "fxo:spike:ffffff:7"
+  ],
+  "zones": [
+   "fx:burst:ffe060",
+   "fx:puff:#",
+   "fx:puff:8080ff",
+   "fx:puff:ffe060",
+   "fx:shock:8080ff",
+   "fxc:c0c0a0:#:#",
+   "fxf:mist:#",
+   "fxl:beam:40a8ff:#:#:#"
+  ]
+ },
+ "megumi": {
+  "bullets": [
+   "fxo:spike:ff6a00:6"
+  ],
+  "zones": [
+   "domainx:bot:p1",
+   "fxf:dark:#",
+   "fxf:flames:ff5a00",
+   "fxl:pinkbeam:ff60d0:#:#:#",
+   "parry"
+  ]
+ },
+ "howl": {
+  "bullets": [
+   "fireball",
+   "fxo:orb:ff4010:5",
+   "magic"
+  ],
+  "zones": [
+   "castle",
+   "fxf:flames:ff3000",
+   "parry"
+  ]
+ },
+ "hanuman": {
+  "bullets": [
+   "shuriken"
+  ],
+  "zones": [
+   "fxc:#:#:#",
+   "fxl:dash:#:#:#:#",
+   "palm",
+   "parry",
+   "shadow",
+   "smoke"
+  ]
+ },
+ "sanji": {
+  "bullets": [
+   "ball",
+   "fxo:orb:ffffff:5"
+  ],
+  "zones": [
+   "dashkick",
+   "parry",
+   "truck"
+  ]
+ },
+ "inosuke": {
+  "bullets": [
+   "fxo:orb:c8a060:3",
+   "knife"
+  ],
+  "zones": [
+   "fxc:b0c0d0:#:#",
+   "fxf:sand:c8a060",
+   "fxl:eye:ffffff:#:#:#",
+   "fxl:wave:c8a060:#:#:#",
+   "parry"
+  ]
+ },
+ "yuta": {
+  "bullets": [
+   "fxo:orb:ff4000:4"
+  ],
+  "zones": [
+   "fx:burst:8a5a3a",
+   "fx:burst:c0a0ff",
+   "fxc:3060ff:#:#",
+   "fxc:a040ff:#:#",
+   "fxd:bolt:c0a0ff",
+   "fxd:meteor:8a5a3a",
+   "fxl:dash:c0a0ff:#:#:#",
+   "fxl:pinkbeam:ff60d0:#:#:#",
+   "parry"
+  ]
+ },
+ "bakugo": {
+  "bullets": [
+   "fxo:blade:ff60ff:7",
+   "fxo:orb:ff60ff:2"
+  ],
+  "zones": [
+   "fx:burst:ffe060",
+   "fx:puff:ffe060",
+   "fx:spin:ffb040",
+   "fxl:beam:40a8ff:#:#:#",
+   "fxl:beam:ff40ff:#:#:#",
+   "fxl:beam:ffb040:#:#:#",
+   "fxl:dash:ff8020:#:#:#",
+   "parry"
+  ]
+ },
+ "nami": {
+  "bullets": [
+   "fxo:orb:6ad0ff:3"
+  ],
+  "zones": [
+   "fx:burst:fff060",
+   "fx:shock:3a8aff",
+   "fx:spin:ffb040",
+   "fxd:bolt:fff060",
+   "fxf:storm:8090b0",
+   "fxf:water:3a8aff",
+   "fxl:beam:ffb040:#:#:#",
+   "fxl:dash:ff8020:#:#:#",
+   "fxl:wave:3a8aff:#:#:#",
+   "parry"
+  ]
+ },
+ "isekai": {
+  "bullets": [
+   "ball",
+   "fxo:orb:ffffff:5",
+   "pebble",
+   "wave"
+  ],
+  "zones": [
+   "build",
+   "parry",
+   "quake"
+  ]
+ },
+ "warrior": {
+  "bullets": [],
+  "zones": [
+   "boom",
+   "build",
+   "fx:shock:f0f0ff",
+   "fxc:e0f0ff:#:#"
+  ]
+ },
+ "pyromancer": {
+  "bullets": [
+   "firebolt",
+   "shuriken"
+  ],
+  "zones": [
+   "boom",
+   "embers",
+   "firetrail",
+   "flame",
+   "fxf:dark:#",
+   "meteor",
+   "parry",
+   "shadow",
+   "smoke"
+  ]
+ },
+ "jester": {
+  "bullets": [
+   "ball",
+   "fist"
+  ],
+  "zones": [
+   "confetti",
+   "confettiboom",
+   "jackbox",
+   "jackpop",
+   "parry",
+   "smoke"
+  ]
+ },
+ "hacker": {
+  "bullets": [
+   "glitch",
+   "snipe"
+  ],
+  "zones": [
+   "anchor",
+   "parry",
+   "petrify"
+  ]
+ },
+ "geomancer": {
+  "bullets": [
+   "pebble"
+  ],
+  "zones": [
+   "build",
+   "parry",
+   "quake",
+   "yoyo"
+  ]
+ },
+ "reaper": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:ff2040",
+   "fx:puff:6a2a8a",
+   "fxc:#:#:#",
+   "fxc:4060ff:#:#",
+   "fxc:8090ff:#:#",
+   "possess",
+   "reap",
+   "roots"
+  ]
+ },
+ "druid": {
+  "bullets": [
+   "fxo:orb:7080a0:6",
+   "leaf",
+   "leafstorm"
+  ],
+  "zones": [
+   "fxl:grab:80a0c0:#:#:#",
+   "parry",
+   "roots",
+   "tree"
+  ]
+ },
+ "vampire": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:ff7020",
+   "fxf:mist:80ff80",
+   "fxl:dash:c080ff:#:#:#",
+   "fxl:wave:3aa8ff:#:#:#"
+  ]
+ },
+ "paladin": {
+  "bullets": [
+   "fxo:spike:a09080:6"
+  ],
+  "zones": [
+   "fx:vortex:3a8cff",
+   "fxl:dash:3a8cff:#:#:#",
+   "fxl:tidal:3a8cff:#:#:#",
+   "fxp:fist:a09080",
+   "fxp:shield:f0e0a0",
+   "holyshield",
+   "parry"
+  ]
+ },
+ "allmight": {
+  "bullets": [
+   "fxo:orb:c02040:3",
+   "fxo:spike:404050:3"
+  ],
+  "zones": [
+   "fx:pull:6a5a8a",
+   "fx:shock:e0d0ff",
+   "fxc:c8e0ff:#:#",
+   "fxf:dark:#",
+   "fxl:wave:e0f0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "bigmom": {
+  "bullets": [
+   "fxo:orb:f0f0f0:3",
+   "fxo:orb:ff7a20:5"
+  ],
+  "zones": [
+   "fx:heal:ff70c0",
+   "fx:heal:ffe0f0",
+   "fxc:ff70c0:#:#",
+   "fxd:pillar:#",
+   "fxf:flames:ff7a20",
+   "fxl:slash:#:#:#:#",
+   "parry"
+  ]
+ },
+ "steve": {
+  "bullets": [],
+  "zones": [
+   "boom",
+   "build",
+   "craftbuff",
+   "fx:burst:ffd040",
+   "fx:spin:c0f0f0",
+   "fxc:ffd040:#:#",
+   "fxd:meteor:ffd040",
+   "fxf:fog:c0f0f0:bot",
+   "fxl:dash:ffd040:#:#:#"
+  ]
+ },
+ "omni": {
+  "bullets": [],
+  "zones": [
+   "fx:shock:f0f0ff",
+   "fx:spin:ffb040",
+   "fxc:e0f0ff:#:#",
+   "fxl:beam:ffb040:#:#:#",
+   "fxl:dash:ff8020:#:#:#"
+  ]
+ },
+ "titan": {
+  "bullets": [
+   "fxo:spike:ffe040:3",
+   "knife"
+  ],
+  "zones": [
+   "anchor",
+   "fx:puff:ffe040",
+   "fxc:ffe040:#:#",
+   "fxp:shield:f0e0a0",
+   "holyshield",
+   "kunai:#:bot",
+   "parry"
+  ]
+ },
+ "lawliet": {
+  "bullets": [
+   "laser",
+   "star"
+  ],
+  "zones": [
+   "dashkick",
+   "parry"
+  ]
+ },
+ "berserker": {
+  "bullets": [
+   "axe",
+   "bullet",
+   "card1",
+   "card2",
+   "card3",
+   "card5",
+   "card6",
+   "firebolt"
+  ],
+  "zones": [
+   "boom",
+   "embers",
+   "firetrail",
+   "flame",
+   "meteor",
+   "parry"
+  ]
+ },
+ "gojo": {
+  "bullets": [
+   "holy"
+  ],
+  "zones": [
+   "domain",
+   "fxp:shield:f0e0a0",
+   "holyshield",
+   "parry",
+   "totem"
+  ]
+ },
+ "okita": {
+  "bullets": [
+   "axe"
+  ],
+  "zones": [
+   "fx:heal:50c050",
+   "fxl:bolt:ffe040:#:#:#",
+   "parry",
+   "sacrifice"
+  ]
+ },
+ "ninja": {
+  "bullets": [
+   "fxo:spike:ff6a00:6",
+   "shuriken"
+  ],
+  "zones": [
+   "domainx:bot:p1",
+   "fxf:flames:ff5a00",
+   "parry",
+   "shadow",
+   "smoke",
+   "whip"
+  ]
+ },
+ "starplatinum": {
+  "bullets": [
+   "fxo:spike:404050:3",
+   "star"
+  ],
+  "zones": [
+   "fx:pull:6a5a8a",
+   "fx:shock:e0d0ff",
+   "parry",
+   "truck"
+  ]
+ },
+ "archer": {
+  "bullets": [
+   "arrow",
+   "bigarrow",
+   "fxo:orb:6a4020:5",
+   "fxo:roach:3a2010:3",
+   "pebble"
+  ],
+  "zones": [
+   "fx:burst:ff2020",
+   "fxd:skull:ff2020",
+   "parry"
+  ]
+ },
+ "rider": {
+  "bullets": [],
+  "zones": [
+   "fx:shock:#",
+   "fxl:slash:ff2020:#:#:#"
+  ]
+ },
+ "deku": {
+  "bullets": [
+   "fireball",
+   "magic"
+  ],
+  "zones": [
+   "castle",
+   "fx:burst:60ff90",
+   "fx:spin:30d060",
+   "fx:spin:60ff90",
+   "fxl:dash:30d060:#:#:#",
+   "parry",
+   "whip"
+  ]
+ },
+ "blacksmith": {
+  "bullets": [
+   "ember",
+   "glitch"
+  ],
+  "zones": [
+   "anvil",
+   "fx:burst:ff7020",
+   "fxl:wave:3aa8ff:#:#:#",
+   "landing",
+   "parry",
+   "petrify"
+  ]
+ },
+ "killua": {
+  "bullets": [
+   "fxo:orb:ffe860:3",
+   "laser"
+  ],
+  "zones": [
+   "fxl:beam:ffe860:#:#:#",
+   "fxl:dash:fff080:#:#:#",
+   "yoyo"
+  ]
+ },
+ "joyboy": {
+  "bullets": [
+   "fist"
+  ],
+  "zones": [
+   "fx:puff:ffa030",
+   "fx:puff:ffffff",
+   "fx:spin:3ad8ff"
+  ]
+ },
+ "zenitsu": {
+  "bullets": [
+   "fxo:blade:d0d0e0:3"
+  ],
+  "zones": [
+   "bolt",
+   "fx:puff:c01030",
+   "fxc:c01030:#:#",
+   "fxf:fog:8a1020:bot",
+   "parry",
+   "thunderlane"
+  ]
+ },
+ "monk": {
+  "bullets": [
+   "bluebolt",
+   "fxo:orb:6a4020:5",
+   "fxo:roach:3a2010:3",
+   "pebble"
+  ],
+  "zones": [
+   "fx:burst:ff2020",
+   "fxd:skull:ff2020",
+   "landing",
+   "parry"
+  ]
+ },
+ "sakamoto": {
+  "bullets": [
+   "bullet",
+   "fxo:orb:8ad8ff:3",
+   "fxo:orb:ff5020:3"
+  ],
+  "zones": [
+   "boom",
+   "fx:burst:ff5020",
+   "fx:puff:60c0ff",
+   "fxc:ff5020:#:#",
+   "fxf:light:60c0ff",
+   "fxl:eye:60c0ff:#:#:#",
+   "fxl:wave:a0e8ff:#:#:#",
+   "ignite",
+   "parry",
+   "sticky"
+  ]
+ },
+ "theworld": {
+  "bullets": [],
+  "zones": [
+   "fx:burst:ffd040",
+   "fx:shock:ffd040",
+   "fxl:dash:#:#:#:#",
+   "fxl:wave:3050ff:#:#:#",
+   "truck"
+  ]
+ },
+ "kid": {
+  "bullets": [
+   "bullet",
+   "card1",
+   "card2",
+   "card3",
+   "card7",
+   "card9"
+  ],
+  "zones": [
+   "blood",
+   "fx:burst:c01020",
+   "fxf:dark:#",
+   "fxl:chain:c01020:#:#:#",
+   "parry"
+  ]
+ },
+ "loki": {
+  "bullets": [
+   "fxo:orb:6ad0ff:3",
+   "fxo:orb:c8a060:3",
+   "loki"
+  ],
+  "zones": [
+   "fx:burst:fff060",
+   "fx:puff:ff4040",
+   "fxd:bolt:fff060",
+   "fxf:sand:c8a060",
+   "fxf:storm:8090b0",
+   "fxl:wave:c8a060:#:#:#",
+   "parry"
+  ]
+ },
+ "simo": {
+  "bullets": [
+   "fxo:spike:ffe040:3",
+   "knife",
+   "snipe"
+  ],
+  "zones": [
+   "fx:puff:6a2a8a",
+   "fx:puff:ffe040",
+   "fxc:ffe040:#:#",
+   "kunai:#:bot",
+   "parry",
+   "possess",
+   "reap"
+  ]
+ },
+ "rick": {
+  "bullets": [
+   "fxo:orb:6ad0ff:3",
+   "laser",
+   "missile"
+  ],
+  "zones": [
+   "fx:burst:fff060",
+   "fxd:bolt:fff060",
+   "fxf:storm:8090b0",
+   "parry",
+   "portalA",
+   "portalB"
+  ]
+ },
+ "mob": {
+  "bullets": [
+   "fxo:orb:a080ff:3",
+   "star"
+  ],
+  "zones": [
+   "fx:burst:a080ff",
+   "fx:psychic:c060ff",
+   "fxc:c8e0ff:#:#",
+   "fxd:pillar:a080ff",
+   "fxl:wave:e0f0ff:#:#:#",
+   "parry"
+  ]
+ },
+ "yuji": {
+  "bullets": [
+   "arrow",
+   "bigarrow"
+  ],
+  "zones": [
+   "bolt",
+   "fx:burst:ff2040",
+   "fxc:#:#:#",
+   "fxc:4060ff:#:#",
+   "fxc:8090ff:#:#",
+   "parry",
+   "thunderlane"
+  ]
+ },
+ "piarre": {
+  "bullets": [
+   "laser",
+   "loki",
+   "missile"
+  ],
+  "zones": [
+   "fx:puff:ff4040",
+   "parry"
+  ]
+ }
+}

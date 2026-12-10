@@ -1,0 +1,11 @@
+node_modules/
+out/
+include/
+src/shared/gen/
+src/shared/sprites.ts
+*.rbxlx
+*.rbxl
+*.tsbuildinfo
+tools/grounds/out/
+tools/web/stage/
+tools/textures/out/

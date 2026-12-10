@@ -1,0 +1,210 @@
+// Riftborn server for Roblox: runs the shared game simulation (RiftSim, the same code as
+// the web server) in "rooms", one per match, and sends each player a snapshot of their
+// room ~20 times a second. Players' controls come in through the same RemoteEvent.
+
+import { Players, ReplicatedStorage, RunService } from "@rbxts/services";
+import { HERO_IDS, StageId } from "shared/gen/game";
+import { MODES, ModeId, JoinRequest, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
+import { HostState, newSim } from "shared/simHost";
+import type { RiftSim, SimBullet, SimEnemy, SimPlayer, SimZone } from "shared/gen/sim";
+
+const remote = new Instance("RemoteEvent");
+remote.Name = REMOTE;
+remote.Parent = ReplicatedStorage;
+
+/** Players per room for the modes several people share. */
+const ROOM_SIZE: Partial<Record<ModeId, number>> = { pvp: 2, pve: 4, classic: 6, royale: 8, abyss: 4, heaven: 4, glitch: 4 };
+const STEP = 1 / 30;
+
+interface Room {
+	key: number;
+	mode: ModeId;
+	sim: RiftSim<SimPlayer, SimEnemy, SimBullet, SimZone>;
+	state: HostState;
+	members: Map<Player, string>;
+	acc: number;
+	sendAcc: number;
+	/** Game time run so far (seconds), stamped on snapshots. */
+	clock: number;
+}
+
+const rooms = new Set<Room>();
+const roomOf = new Map<Player, Room>();
+let nextRoom = 1;
+
+const idOf = (player: Player) => `u${player.UserId}`;
+const randomHero = () => HERO_IDS[math.random(0, HERO_IDS.size() - 1)];
+const validHero = (h: unknown) => (typeIs(h, "string") && (HERO_IDS as readonly string[]).includes(h) ? h : randomHero());
+
+function openRoom(mode: ModeId): Room {
+	const { sim, state } = newSim(mode as StageId);
+	const room: Room = { key: nextRoom++, mode, sim, state, members: new Map(), acc: 0, sendAcc: 0, clock: 0 };
+	rooms.add(room);
+	return room;
+}
+
+function findRoom(mode: ModeId): Room {
+	const size = ROOM_SIZE[mode];
+	if (size !== undefined) {
+		for (const r of rooms) {
+			if (r.mode !== mode) continue;
+			let n = 0;
+			r.members.forEach(() => n++);
+			if (n < size) return r;
+		}
+	}
+	return openRoom(mode);
+}
+
+function leave(player: Player) {
+	const room = roomOf.get(player);
+	if (!room) return;
+	const id = room.members.get(player);
+	roomOf.delete(player);
+	room.members.delete(player);
+	if (id !== undefined) room.sim.removePlayer(id);
+	let left = 0;
+	room.members.forEach(() => left++);
+	if (left === 0) rooms.delete(room);
+}
+
+function join(player: Player, req: JoinRequest) {
+	leave(player);
+	const mode = MODES.find((m) => m.id === req.mode)?.id ?? "duel";
+	const hero = validHero(req.hero);
+	const room = findRoom(mode);
+	const id = idOf(player);
+	room.members.set(player, id);
+	roomOf.set(player, room);
+	const p = room.sim.addPlayer(id, player.DisplayName, hero);
+	const level = typeIs(req.botLevel, "number") ? math.clamp(math.floor(req.botLevel), 0, 3) : 2;
+	const botHero = typeIs(req.botHero, "string") && req.botHero !== "" ? validHero(req.botHero) : randomHero();
+	if (mode === "duel") room.sim.addBot(botHero, "bot", level);
+	if (mode === "pve" || mode === "classic" || mode === "royale") room.sim.setBot(botHero, level);
+	// Modes with a player select screen: lock in the hero picked on the Roblox menu right away.
+	if (room.state.phase === "select") {
+		room.sim.pickHero(id, hero);
+		room.sim.setReady(id, true);
+	} else if (p.late) room.sim.setReady(id, true);
+	sendTo(room, player, id);
+}
+
+remote.OnServerEvent.Connect((player, kind, data) => {
+	if (kind === "join" && typeIs(data, "table")) return join(player, data as JoinRequest);
+	if (kind === "leave") return leave(player);
+	const room = roomOf.get(player);
+	const id = room?.members.get(player);
+	if (!room || id === undefined) return;
+	if (kind === "input" && typeIs(data, "table")) {
+		const d = data as Record<string, unknown>;
+		const b = (k: string) => d[k] === true;
+		const n = (k: string, lo: number, hi: number) => (typeIs(d[k], "number") && d[k] === d[k] ? math.clamp(d[k] as number, lo, hi) : undefined);
+		room.sim.setInput(id, {
+			left: b("left"),
+			right: b("right"),
+			up: b("up"),
+			down: b("down"),
+			aim: n("aim", -10, 10) ?? 0,
+			shoot: b("shoot"),
+			dash: b("dash"),
+			skill: b("skill"),
+			skill2: b("skill2"),
+			charge2: n("charge2", 0, 10),
+			reach: n("reach", 0, 1),
+			// The client moves its own hero; the shared game follows within the hero's speed (as on the web).
+			lag: n("lag", 0, 1000),
+			x: n("x", -1e5, 1e5),
+			y: n("y", -1e5, 1e5),
+			warp: n("warp", 0, 1e9),
+			t: n("t", 0, 1e12),
+		});
+	} else if (kind === "pick" && typeIs(data, "string")) room.sim.pickHero(id, validHero(data));
+	else if (kind === "ready") room.sim.setReady(id, data === true);
+	else if (kind === "team" && typeIs(data, "number")) room.sim.setTeam(id, data);
+	else if (kind === "map" && typeIs(data, "number")) room.sim.setMap(data);
+	else if (kind === "bot" && typeIs(data, "table")) {
+		const d = data as { hero?: unknown; level?: unknown };
+		room.sim.setBot(typeIs(d.hero, "string") ? validHero(d.hero) : undefined, typeIs(d.level, "number") ? d.level : undefined);
+	}
+});
+
+Players.PlayerRemoving.Connect(leave);
+
+// ------------------------------------------------------------------ snapshots
+
+function playerRow(id: string, p: SimPlayer): Row {
+	let flags = 0;
+	if (p.dead) flags += FLAG.dead;
+	if (p.dashing) flags += FLAG.dashing;
+	if (p.ready) flags += FLAG.ready;
+	if (p.vanish > 0) flags += FLAG.vanish;
+	if (p.late) flags += FLAG.late;
+	if (p.barrier > 0) flags += FLAG.barrier;
+	if (p.stand) flags += FLAG.stand;
+	return [
+		id, p.hero, p.x, p.y, p.aim, p.hp, p.maxHp, flags, p.name, p.owner, p.team, p.lives,
+		p.kos, p.falls, p.respawnIn, p.skillCooldown, p.skill2Cooldown, p.dashCooldown, p.attackSeq, p.skillSeq,
+		p.skill2Seq, p.stun, p.mode, p.buff, p.active2, p.shield, p.color, p.power,
+		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt, p.titan, p.domain, p.beam, p.silence, p.revive,
+	];
+}
+
+function snapshot(room: Room, you: string): Snapshot {
+	const s = room.state;
+	const players: Row[] = [];
+	const enemies: Row[] = [];
+	const bullets: Row[] = [];
+	const zones: Row[] = [];
+	s.players.forEach((p, id) => players.push(playerRow(id, p)));
+	s.enemies.forEach((e, id) => enemies.push([id, e.kind, e.x, e.y, e.hp, e.maxHp, e.beamState, e.beamAngle, e.hitFlash, e.stun]));
+	s.bullets.forEach((b, id) => bullets.push([id, b.kind, b.x, b.y, b.vx, b.vy, b.hostile]));
+	s.zones.forEach((z, id) => zones.push([id, z.kind, z.x, z.y, z.radius, z.life, z.maxLife]));
+	return {
+		t: room.clock,
+		timeStopBy: s.timeStopBy,
+		you,
+		stage: s.stage,
+		phase: s.phase,
+		wave: s.wave,
+		phaseTimer: s.phaseTimer,
+		lavaRadius: s.lavaRadius,
+		winner: s.winner,
+		notice: s.notice,
+		scoreA: s.scoreA,
+		scoreB: s.scoreB,
+		timeStop: s.timeStop,
+		map: s.map,
+		botHero: s.botHero,
+		botLevel: s.botLevel,
+		players,
+		enemies,
+		bullets,
+		zones,
+	};
+}
+
+function sendTo(room: Room, player: Player, id: string) {
+	remote.FireClient(player, "snap", snapshot(room, id));
+}
+
+RunService.Heartbeat.Connect((dt) => {
+	for (const room of rooms) {
+		room.acc = math.min(room.acc + dt, 0.25);
+		while (room.acc >= STEP) {
+			room.acc -= STEP;
+			room.clock += STEP;
+			const [ok, err] = pcall(() => room.sim.update(STEP));
+			if (!ok) warn(`Riftborn: room ${room.key} (${room.mode}) tick failed: ${err}`); // one bad tick must not stop the room
+		}
+		room.sim.warps.clear(); // portals to other stages (Open World) are not used on Roblox
+		room.sendAcc += dt;
+		if (room.sendAcc >= 1 / SNAPSHOT_HZ) {
+			room.sendAcc = 0;
+			const snap = snapshot(room, "");
+			room.members.forEach((id, player) => {
+				snap.you = id;
+				remote.FireClient(player, "snap", snap);
+			});
+		}
+	}
+});
