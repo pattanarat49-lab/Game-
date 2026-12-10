@@ -5,6 +5,7 @@
 
 import { FX_ALPHA_LEVELS, FX_ART } from "shared/fxart";
 import { heroOf } from "shared/gen/game";
+import { Row, Z } from "shared/net";
 import { Gfx } from "./gfx";
 import { S } from "./sprites";
 
@@ -171,12 +172,22 @@ interface Fx {
 
 const ease = (v: number) => 1 - (1 - v) * (1 - v);
 
+/** A zone's colour: the one written in its kind ("fxo:orb:ff8800:4"), or one made up from the name. */
+function zoneColor(kind: string): number {
+	for (const bit of kind.split(":")) if (bit.size() === 6 && string.match(bit, "^%x+$")[0] !== undefined) return tonumber(bit, 16) ?? 0xffffff;
+	let h = 0;
+	for (let i = 1; i <= math.min(kind.size(), 12); i++) h = (h * 31 + string.byte(kind, i)[0]) % 997;
+	return fromColor(Color3.fromHSV(h / 997, 0.6, 1));
+}
+
 export class Effects {
 	private anchor: Part;
 	private gfx: Gfx;
 	private flashes: Flash[] = [];
 	private seqs: FrameSeq[] = [];
 	private fx: Fx[] = [];
+	/** The room's skill zones (snapshot rows), drawn every frame. */
+	zones: Row[] = [];
 	/** Effect pictures on screen at most (a big fight stays smooth). */
 	maxLive = 40;
 
@@ -219,8 +230,11 @@ export class Effects {
 	}
 
 	/** heroFx.ts flash(): a picture that grows, drifts, turns and fades out. */
-	flash(name: string, x: number, y: number, tint: number | undefined, o: { scale: number; to: number; ms: number; rot?: number; alpha?: number; spin?: number; dx?: number; dy?: number }) {
+	flash(name: string, x: number, y: number, tint: number | undefined, o: { scale: number; to: number; ms: number; rot?: number; alpha?: number; spin?: number; dx?: number; dy?: number; shadow?: boolean }) {
 		if (this.flashes.size() + this.seqs.size() >= this.maxLive) return;
+		// A dark copy underneath so the colour reads on bright floors too (only for the big shapes), as on the web.
+		if (o.shadow && o.scale >= 0.35 && this.flashes.size() < this.maxLive / 2)
+			this.flash(name, x, y + 1, 0x000000, { ...o, shadow: false, scale: o.scale * 1.12, to: o.to * 1.12, alpha: 0.45 * (o.alpha ?? 1) });
 		const tpl = pictureTemplate(name, false);
 		const art = FX_ART[name];
 		if (!tpl || !art) return;
@@ -235,10 +249,13 @@ export class Effects {
 		for (const f of holder.GetChildren()) {
 			if (!f.IsA("Frame")) continue;
 			if (t) {
+				// The web draws these glowing over the floor; here they are lit a little toward white instead.
 				const c = f.BackgroundColor3;
-				f.BackgroundColor3 = new Color3(c.R * t.R, c.G * t.G, c.B * t.B);
+				const glow = tint === 0 ? 0 : 0.3;
+				f.BackgroundColor3 = new Color3(c.R * (t.R + (1 - t.R) * glow), c.G * (t.G + (1 - t.G) * glow), c.B * (t.B + (1 - t.B) * glow));
 			}
-			frames.push([f, (tonumber(f.Name) ?? FX_ALPHA_LEVELS) / FX_ALPHA_LEVELS]);
+			// Soft edges are kept, but the body of the shape is stronger than its plain alpha (no additive blending here).
+			frames.push([f, math.min(1, ((tonumber(f.Name) ?? FX_ALPHA_LEVELS) / FX_ALPHA_LEVELS) * 1.6)]);
 		}
 		this.flashes.push({ gui, att, holder, frames, age: 0, ms: o.ms / 1000, x, y, dx: o.dx ?? 0, dy: o.dy ?? 0, w, h, scale: o.scale, to: o.to, rot: o.rot ?? 0, spin: o.spin ?? 0, alpha: o.alpha ?? 1, lastAlpha: -1 });
 	}
@@ -279,7 +296,7 @@ export class Effects {
 		const hx = x + math.cos(aim) * 22;
 		const hy = y - 6 + math.sin(aim) * 22;
 		const rot = s.attack === "fx_muzzle_02" ? aim + math.pi / 2 : s.attack === "fx_slash_03" ? aim : math.random() * math.pi;
-		this.flash(s.attack, hx, hy, s.color, { scale: 0.5, to: 0.95, ms: 230, rot, alpha: 1 });
+		this.flash(s.attack, hx, hy, s.color, { scale: 0.5, to: 0.95, ms: 230, rot, alpha: 1, shadow: true });
 		this.flash("fx_circle_05", hx, hy, s.core, { scale: 0.4, to: 0.8, ms: 170, alpha: 0.8 });
 		for (let i = 0; i < 2; i++) {
 			const a = aim + (math.random() - 0.5) * 1.2;
@@ -304,7 +321,7 @@ export class Effects {
 	/** Casting a skill (heroFx playHeroCastFx + a few of GameScene.playSkillEffect's shapes). */
 	playCast(heroId: string, slot: "skill" | "skill2", x: number, y: number, aim: number) {
 		const s = heroFxStyle(heroId);
-		this.flash(s.ring, x, y + 2, s.color, { scale: 0.35, to: 0.95, ms: 600, spin: 1.5, alpha: 1 });
+		this.flash(s.ring, x, y + 2, s.color, { scale: 0.35, to: 0.95, ms: 600, spin: 1.5, alpha: 1, shadow: true });
 		this.flash(s.ring, x, y + 2, s.core, { scale: 0.3, to: 0.8, ms: 450, spin: -1, alpha: 0.6 });
 		this.flash("fx_light_02", x, y - 8, s.color, { scale: 0.2, to: 0.6, ms: 400, alpha: 0.7 });
 		for (let i = 0; i < 5; i++) {
@@ -333,7 +350,7 @@ export class Effects {
 
 	/** Getting hit: a quick white star. */
 	playHit(x: number, y: number) {
-		this.flash("fx_star_08", x + (math.random() - 0.5) * 8, y + (math.random() - 0.5) * 8, 0xfff0c0, { scale: 0.5, to: 0.9, ms: 180, rot: math.random() * math.pi, alpha: 0.95 });
+		this.flash("fx_star_08", x + (math.random() - 0.5) * 8, y + (math.random() - 0.5) * 8, 0xfff0c0, { scale: 0.5, to: 0.9, ms: 180, rot: math.random() * math.pi, alpha: 0.95, shadow: true });
 	}
 
 	/** A puff of dust where a foot lands. */
@@ -389,6 +406,7 @@ export class Effects {
 			e.age += dt;
 			if (e.age >= e.life) this.fx.remove(i);
 		}
+		for (const z of this.zones) this.drawZone(g, z);
 		for (const e of this.fx) this.draw(g, e, e.age / e.life);
 		g.end();
 	}
@@ -521,6 +539,59 @@ export class Effects {
 			g.fillCircle(e.x - e.arc * 3 * t, e.y - 2 * t, r);
 			g.fillCircle(e.x + e.arc * 2 * t, e.y - 1 * t, r * 0.7);
 		}
+	}
+
+	/**
+	 * A skill zone. The web game draws each kind its own way (GameScene.drawZones); here: lanes
+	 * ("fxl:...:angle:len:width") as a faint band, SEVENTH FORM's crackling lane, and anything else
+	 * as a faint ring on the floor in the zone's colour, fading in and out.
+	 */
+	private drawZone(g: Gfx, z: Row) {
+		const kind = z[Z.kind] as string;
+		const x = z[Z.x] as number;
+		const y = z[Z.y] as number;
+		const r = z[Z.radius] as number;
+		const life = z[Z.life] as number;
+		const maxLife = z[Z.maxLife] as number;
+		const age = maxLife - life;
+		const fade = maxLife > 1e6 ? 1 : math.clamp(math.min(age / 0.4, life / 0.6), 0, 1);
+		if (fade <= 0.02) return;
+		const bits = kind.split(":");
+		if (kind === "thunderlane" || kind === "anchor") return; // not drawn on the web either (the bolts show the lane)
+		if (kind === "bolt") {
+			// SEVENTH FORM: the lane keeps crackling with golden lightning.
+			const f = math.min(1, life / 0.4);
+			g.fillStyle(0xffd400, 0.06 * f).fillCircle(x, y, r);
+			if (math.random() < 0.18) this.drawBolt(g, x + (math.random() - 0.5) * r, y + (math.random() - 0.5) * r, f);
+			g.lineStyle(1, 0xfff07a, 0.7 * f).beginPath();
+			let bx = x - r * 0.6;
+			g.moveTo(bx, y + (math.random() - 0.5) * r);
+			for (let i = 0; i < 4; i++) {
+				bx += r * 0.3;
+				g.lineTo(bx, y + (math.random() - 0.5) * r);
+			}
+			g.strokePath();
+			return;
+		}
+		const color = zoneColor(kind);
+		if (bits[0] === "fxl") {
+			const a = tonumber(bits[3]) ?? 0;
+			const len = tonumber(bits[4]) ?? 40;
+			const w = (tonumber(bits[5]) ?? 10) / 2;
+			const c = math.cos(a);
+			const s = math.sin(a);
+			const pts = [
+				{ x: x - s * w, y: y + c * w },
+				{ x: x + c * len - s * w, y: y + s * len + c * w },
+				{ x: x + c * len + s * w, y: y + s * len - c * w },
+				{ x: x + s * w, y: y - c * w },
+			];
+			g.fillStyle(color, 0.22 * fade).fillPoints(pts, true);
+			g.lineStyle(1, color, 0.6 * fade).strokePoints(pts, true);
+			return;
+		}
+		g.fillStyle(color, 0.1 * fade).fillCircle(x, y, r);
+		g.lineStyle(2, color, 0.55 * fade).strokeCircle(x, y, r);
 	}
 
 	/** A jagged lightning bolt falling from the sky onto (x, y). */

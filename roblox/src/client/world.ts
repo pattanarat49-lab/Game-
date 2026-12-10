@@ -6,7 +6,7 @@ import { Workspace } from "@rbxts/services";
 import { areaOf, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
 import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
 import { royaleRadius } from "shared/gen/royale";
-import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
+import { B, E, FLAG, P, Row, Snapshot } from "shared/net";
 import { buildGround, hasGround } from "./ground";
 import { Effects } from "./effects";
 import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
@@ -147,7 +147,6 @@ export class WorldView {
 	private heroes = new Map<string, HeroView>();
 	private enemies = new Map<string, ThingView>();
 	private bullets = new Map<string, ThingView>();
-	private zones = new Map<string, ThingView>();
 	private storm?: Part[];
 	/** The server game time being drawn (a little behind the newest snapshot). */
 	renderT = 0;
@@ -325,7 +324,8 @@ export class WorldView {
 			v.to = new Vector2(r[B.x] as number, r[B.y] as number);
 			v.track!.add(this.snapT, v.to);
 		});
-		this.syncThings(this.zones, snap.zones, Z.id, (r) => this.newZone(r), (v, r) => this.updateZone(v, r));
+		// Skill zones are drawn each frame with the effects (faint, like the web game's floor marks).
+		this.effects.zones = snap.zones;
 	}
 
 	private currentPos(v: ThingView) {
@@ -510,47 +510,6 @@ export class WorldView {
 		const track = new Track();
 		track.add(this.snapT, pos);
 		return { part: p, from: pos, to: pos, track };
-	}
-
-	private newZone(r: Row): ThingView {
-		const kind = r[Z.kind] as string;
-		const p = part({ Color: kindColor(kind), Material: Enum.Material.Neon, Transparency: 0.6 }, this.folder);
-		const pos = new Vector2(r[Z.x] as number, r[Z.y] as number);
-		const v = { part: p, from: pos, to: pos };
-		this.shapeZone(v, r);
-		return v;
-	}
-
-	private shapeZone(v: ThingView, r: Row) {
-		const kind = r[Z.kind] as string;
-		const bits = kind.split(":");
-		const x = r[Z.x] as number;
-		const y = r[Z.y] as number;
-		const life = r[Z.life] as number;
-		const maxLife = math.max(0.001, r[Z.maxLife] as number);
-		const fade = maxLife > 1e6 ? 1 : math.clamp(life / maxLife, 0, 1);
-		if (bits[0] === "fxl") {
-			// A lane: a strip from (x, y) along the angle.
-			const a = tonumber(bits[3]) ?? 0;
-			const len = tonumber(bits[4]) ?? 40;
-			const w = tonumber(bits[5]) ?? 10;
-			const mid = toWorld(x + (math.cos(a) * len) / 2, y + (math.sin(a) * len) / 2, 0.15);
-			v.part.Shape = Enum.PartType.Block;
-			v.part.Size = new Vector3(len * S, 0.1, w * S);
-			v.part.CFrame = new CFrame(mid).mul(CFrame.Angles(0, -a, 0));
-		} else {
-			const d = math.max(0.4, (r[Z.radius] as number) * 2 * S);
-			v.part.Shape = Enum.PartType.Cylinder;
-			v.part.Size = new Vector3(0.1, d, d);
-			v.part.CFrame = new CFrame(toWorld(x, y, 0.12)).mul(CFrame.Angles(0, 0, math.pi / 2));
-		}
-		v.part.Transparency = 1 - 0.45 * fade;
-		v.from = new Vector2(x, y);
-		v.to = v.from;
-	}
-
-	private updateZone(v: ThingView, r: Row) {
-		this.shapeZone(v, r);
 	}
 
 	/**
