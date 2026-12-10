@@ -3,7 +3,7 @@
   "private": true,
   "description": "Riftborn on Roblox: the shared TypeScript game code compiled to Luau with roblox-ts.",
   "scripts": {
-    "port": "node tools/port-shared.mjs && node tools/embed-sprites.mjs",
+    "port": "node tools/port-shared.mjs && node tools/embed-sprites.mjs && node tools/embed-fx.mjs",
     "build": "npm run port && rbxtsc",
     "place": "npm run build && rojo build -o Riftborn.rbxlx",
     "serve": "rojo serve",

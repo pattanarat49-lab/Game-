@@ -38,7 +38,6 @@ function play(req: JoinRequest) {
 	world?.destroy();
 	world = new WorldView();
 	world.onHurt = (x, y, amount, mine) => popNumber(x, y, amount, mine);
-	world.onCast = (x, y, aim, kind, hero) => castFlash(x, y, aim, kind, hero);
 	last = undefined;
 	clockOffset = undefined;
 	predictor.reset();
@@ -105,36 +104,6 @@ function popNumber(x: number, y: number, amount: number, mine: boolean) {
 	task.delay(0.75, () => anchor.Destroy());
 }
 
-/** A quick flash where a hero swings or casts: a wedge toward the aim, or a ring for skills. */
-function castFlash(x: number, y: number, aim: number, kind: "attack" | "skill" | "skill2", hero: string) {
-	if (!world) return;
-	const def = heroOf(hero);
-	const p = new Instance("Part");
-	p.Anchored = true;
-	p.CanCollide = false;
-	p.CanQuery = false;
-	p.CastShadow = false;
-	p.Material = Enum.Material.Neon;
-	if (kind === "attack") {
-		const melee = def.attack === "punch" || def.attack === "sword";
-		const reach = melee ? math.max(18, def.range) : 14;
-		p.Color = def.attack === "sword" ? Color3.fromHex("d8f0ff") : Color3.fromHex("ffffff");
-		p.Size = new Vector3(reach * S, 0.08, (melee ? reach * 1.2 : 6) * S);
-		p.CFrame = new CFrame(toWorld(x + (math.cos(aim) * reach) / 2, y + (math.sin(aim) * reach) / 2, 1.2)).mul(CFrame.Angles(0, -aim, 0));
-		p.Transparency = 0.45;
-	} else {
-		p.Shape = Enum.PartType.Cylinder;
-		p.Color = kind === "skill" ? Color3.fromHex("a78bfa") : Color3.fromHex("38bdf8");
-		p.Size = new Vector3(0.08, 3, 3);
-		p.CFrame = new CFrame(toWorld(x, y, 0.2)).mul(CFrame.Angles(0, 0, math.pi / 2));
-		p.Transparency = 0.3;
-		TweenService.Create(p, new TweenInfo(0.35), { Size: new Vector3(0.08, 9, 9) }).Play();
-	}
-	p.Parent = world.folder;
-	TweenService.Create(p, new TweenInfo(0.25), { Transparency: 1 }).Play();
-	task.delay(0.4, () => p.Destroy());
-}
-
 // ------------------------------------------------------------------ frame loop
 
 let sendTimer = 0;
@@ -160,7 +129,6 @@ RunService.RenderStepped.Connect((dt) => {
 	const meRow = last?.players.find((r) => r[P.id] === last!.you);
 	const mine = last && meRow ? predictor.step(math.min(dt, 0.1), input, meRow, last, controls.chargeShare() > 0) : undefined;
 	const renderT = os.clock() + (clockOffset ?? 0) - INTERP_DELAY;
-	world.step(renderT, last?.you, mine);
 
 	// Camera: straight down on our hero, seeing as much of the stage as the web game does
 	// (zoom 2 on a 600 px tall screen = 300 world px; Classic / Royale zoom 1.4), kept inside the stage.
@@ -185,6 +153,7 @@ RunService.RenderStepped.Connect((dt) => {
 	const height = (viewH * S) / 2 / math.tan(math.rad(FOV / 2));
 	cam.FieldOfView = FOV;
 	cam.CFrame = CFrame.lookAt(camFocus.add(new Vector3(0, height, 0)), camFocus, new Vector3(0, 0, -1));
+	world.step(renderT, math.min(dt, 0.1), [f.X - viewW / 2 - 40, f.Y - viewH / 2 - 40, viewW + 80, viewH + 80], last?.you, mine);
 
 	// Controls -> server, about 30 times a second (button changes at once).
 	if (last) {

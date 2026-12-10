@@ -8,7 +8,13 @@ import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, 
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
 import { buildGround, hasGround } from "./ground";
-import { enemyBillboard, heroBillboard, S, spriteStuds } from "./sprites";
+import { Effects } from "./effects";
+import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
+
+/** How long a basic attack's swing lasts (web SWING_TIME). */
+const SWING_TIME = 0.25;
+
+const ease = (v: number) => 1 - (1 - v) * (1 - v);
 
 export const toWorld = (x: number, y: number, h = 0) => new Vector3(x * S, h, y * S);
 
@@ -108,6 +114,18 @@ interface HeroView {
 	ring: Part;
 	track: Track;
 	to: Vector2;
+	/** Where the hero is drawn now (our own: where this device moved it). */
+	drawn: Vector2;
+	parts: PoseParts;
+	size: Vector2;
+	aim: number;
+	walkT: number;
+	walkStill: number;
+	walkFrame?: number;
+	swing: number;
+	dashing: boolean;
+	dashFrom?: Vector2;
+	dashAge: number;
 	lastHp: number;
 	attackSeq: number;
 	skillSeq: number;
@@ -140,8 +158,11 @@ export class WorldView {
 	onHurt?: (x: number, y: number, amount: number, mine: boolean) => void;
 	onCast?: (x: number, y: number, aim: number, kind: "attack" | "skill" | "skill2", hero: string) => void;
 
+	readonly effects: Effects;
+
 	constructor() {
 		this.folder.Name = "RiftbornWorld";
+		this.effects = new Effects(this.folder);
 		this.arena.Name = "Arena";
 		this.arena.Parent = this.folder;
 		this.folder.Parent = Workspace;
@@ -331,6 +352,7 @@ export class WorldView {
 
 	private updateHero(id: string, r: Row, ally: boolean, mine: boolean) {
 		const hero = r[P.hero] as string;
+		const flags0 = r[P.flags] as number;
 		const aim = r[P.aim] as number;
 		const mirrored = math.cos(aim) < -0.05;
 		let v = this.heroes.get(id);
@@ -345,6 +367,7 @@ export class WorldView {
 			v.pic.Adornee = v.root;
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
+			v.parts = poseParts(v.pic, hero);
 		}
 		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
 		v.track.add(this.snapT, v.to);
@@ -354,16 +377,34 @@ export class WorldView {
 		v.hpFill.BackgroundColor3 = mine ? Color3.fromHex("4ade80") : ally ? Color3.fromHex("60a5fa") : Color3.fromHex("ef4444");
 		const stunned = (r[P.stun] as number) > 0;
 		v.name.Text = `${r[P.name]}${stunned ? "  ★" : ""}`;
-		if (math.abs(hp - v.lastHp) > 0.5) this.onHurt?.(v.to.X, v.to.Y, v.lastHp - hp, mine);
+		if (math.abs(hp - v.lastHp) > 0.5) {
+			this.onHurt?.(v.drawn.X, v.drawn.Y, v.lastHp - hp, mine);
+			if (hp < v.lastHp) this.effects.playHit(v.drawn.X, v.drawn.Y - 10);
+		}
+		v.aim = aim;
 		v.lastHp = hp;
 		const seqs: [number, "attack" | "skill" | "skill2"][] = [
 			[r[P.attackSeq] as number, "attack"],
 			[r[P.skillSeq] as number, "skill"],
 			[r[P.skill2Seq] as number, "skill2"],
 		];
-		if (seqs[0][0] !== v.attackSeq) this.onCast?.(v.to.X, v.to.Y, aim, "attack", hero);
-		if (seqs[1][0] !== v.skillSeq) this.onCast?.(v.to.X, v.to.Y, aim, "skill", hero);
-		if (seqs[2][0] !== v.skill2Seq) this.onCast?.(v.to.X, v.to.Y, aim, "skill2", hero);
+		// New attacks and skills (their counters went up): the web game's effects, and the swing pose.
+		const chest = v.drawn.Y - 5 * 1.5;
+		if (seqs[0][0] !== v.attackSeq) {
+			v.swing = SWING_TIME;
+			this.effects.playAttack(hero, v.drawn.X, chest, aim, r[P.mode] as number, r[P.buff] as number);
+		}
+		if (seqs[1][0] !== v.skillSeq) {
+			if (heroOf(hero).skill.kind === "jab") v.swing = SWING_TIME;
+			this.effects.playCast(hero, "skill", v.drawn.X, chest, aim);
+		}
+		if (seqs[2][0] !== v.skill2Seq) this.effects.playCast(hero, "skill2", v.drawn.X, chest, aim);
+		const dashing = (flags0 & FLAG.dashing) !== 0;
+		if (dashing && !v.dashing) {
+			v.dashFrom = v.drawn;
+			v.dashAge = 0;
+		}
+		v.dashing = dashing;
 		v.attackSeq = seqs[0][0];
 		v.skillSeq = seqs[1][0];
 		v.skill2Seq = seqs[2][0];
@@ -406,7 +447,7 @@ export class WorldView {
 		const pos = new Vector2(x, y);
 		const track = new Track();
 		track.add(this.snapT, pos);
-		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, track, to: pos, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
+		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, track, to: pos, drawn: pos, parts: poseParts(pic, hero), size, aim: r[P.aim] as number, walkT: 0, walkStill: 0, swing: 0, dashing: false, dashAge: 0, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
 	}
 
 	private newEnemy(r: Row): ThingView {
@@ -516,14 +557,11 @@ export class WorldView {
 	 * Every frame: everything is drawn where it was at `renderT` on the server's clock, our own
 	 * hero where this device has moved it (`mine`).
 	 */
-	step(renderT: number, myId?: string, mine?: Vector2) {
+	step(renderT: number, dt: number, view: [number, number, number, number], myId?: string, mine?: Vector2) {
 		this.renderT = renderT;
 		for (const [id, v] of this.heroes) {
 			const p = id === myId && mine ? mine : v.track.at(renderT);
-			// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
-			v.root.CFrame = new CFrame(toWorld(p.X, p.Y, p.Y * 0.002));
-			v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
-			v.to = p;
+			this.animateHero(v, p, dt);
 		}
 		for (const [, v] of this.enemies) {
 			const p = this.currentPos(v);
@@ -533,10 +571,73 @@ export class WorldView {
 			const p = this.currentPos(v);
 			v.part.Position = toWorld(p.X, p.Y, 1.2);
 		}
+		this.effects.update(dt, view);
 	}
 
 	/** Where a hero is drawn now. */
 	heroAt(id: string): Vector2 | undefined {
-		return this.heroes.get(id)?.to;
+		return this.heroes.get(id)?.drawn;
+	}
+
+	/**
+	 * Moves a hero to `p` and animates it as the web game does (GameScene.syncPlayers): the walk poses
+	 * with a low hop and squash on every step and a puff of dust where a foot lands, a small step into
+	 * a basic attack's hit, and the dash burst.
+	 */
+	private animateHero(v: HeroView, p: Vector2, dt: number) {
+		const moved = p.sub(v.drawn).Magnitude;
+		v.drawn = p;
+		if (moved > 0.15) {
+			v.walkT += dt;
+			v.walkStill = 0;
+		} else {
+			v.walkStill += dt;
+			if (v.walkStill > 0.1) v.walkT = 0; // a missed frame is not a stop
+		}
+		const walking = v.walkT > 0;
+		const frame = walking ? math.floor(v.walkT / WALK_FRAME_TIME) % WALK_POSES.size() : undefined;
+		if (frame !== v.walkFrame) {
+			setPose(v.parts, frame);
+			// A contact pose (a foot just landed): a puff of dust.
+			if (frame !== undefined && frame % 2 === 0) this.effects.dust(p.X, p.Y, (frame === 0 ? -1 : 1) * (v.mirrored ? -1 : 1));
+			v.walkFrame = frame;
+		}
+		// The hop: lands at the start of each step, squashes, springs off, highest mid-pass.
+		const px = v.size.Y / v.parts.h; // studs per picture pixel
+		let lift = 0;
+		let sx = 1;
+		let sy = 1;
+		if (walking) {
+			const phase = (v.walkT / (2 * WALK_FRAME_TIME)) % 1;
+			const air = phase < 0.4 ? 0 : math.sin((math.pi * (phase - 0.4)) / 0.6);
+			const land = phase < 0.2 ? 1 - phase / 0.2 : 0;
+			lift = air * 2 * px;
+			sx = 1 + 0.06 * land - 0.02 * air;
+			sy = 1 - 0.08 * land + 0.04 * air;
+		}
+		// A basic attack: a small step into the hit (on the move the legs already carry the hero).
+		let push = 0;
+		if (v.swing > 0) {
+			v.swing = math.max(0, v.swing - dt);
+			const t = 1 - v.swing / SWING_TIME;
+			push = walking ? 0 : t < 0.25 ? 0 : t < 0.35 ? ease((t - 0.25) / 0.1) * 2 : t < 0.62 ? 2 : 2 * (1 - ease((t - 0.62) / 0.38));
+		}
+		const k = 1.5; // HERO_SCALE: world px per picture px
+		const bx = p.X + math.cos(v.aim) * push * k;
+		const by = p.Y + math.sin(v.aim) * push * k * 0.6;
+		// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
+		v.root.CFrame = new CFrame(toWorld(bx, by, p.Y * 0.002));
+		v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
+		v.pic.Size = UDim2.fromScale(v.size.X * sx, v.size.Y * sy);
+		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy) / 2 + lift, 0);
+		// The dash burst, pointed the way the hero went.
+		if (v.dashFrom) {
+			v.dashAge += dt;
+			const d = p.sub(v.dashFrom);
+			if (d.Magnitude > 3 || v.dashAge > 0.25) {
+				this.effects.playDash(v.dashFrom.X, v.dashFrom.Y, d.Magnitude > 3 ? math.atan2(d.Y, d.X) : v.aim);
+				v.dashFrom = undefined;
+			}
+		}
 	}
 }
