@@ -101,7 +101,8 @@ export class Gfx {
 				f.BackgroundTransparency = 1;
 				const s = new Instance("UIStroke");
 				s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
-				s.LineJoinMode = Enum.LineJoinMode.Miter;
+				// Miter on a rounded Frame fills the corners outside the ring (seen in Studio): rings join round.
+				s.LineJoinMode = kind === "box" ? Enum.LineJoinMode.Miter : Enum.LineJoinMode.Round;
 				s.Parent = f;
 			}
 			f.Parent = this.gui;
