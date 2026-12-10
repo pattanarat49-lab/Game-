@@ -24,6 +24,8 @@ interface Room {
 	members: Map<Player, string>;
 	acc: number;
 	sendAcc: number;
+	/** Game time run so far (seconds), stamped on snapshots. */
+	clock: number;
 }
 
 const rooms = new Set<Room>();
@@ -36,7 +38,7 @@ const validHero = (h: unknown) => (typeIs(h, "string") && (HERO_IDS as readonly 
 
 function openRoom(mode: ModeId): Room {
 	const { sim, state } = newSim(mode as StageId);
-	const room: Room = { key: nextRoom++, mode, sim, state, members: new Map(), acc: 0, sendAcc: 0 };
+	const room: Room = { key: nextRoom++, mode, sim, state, members: new Map(), acc: 0, sendAcc: 0, clock: 0 };
 	rooms.add(room);
 	return room;
 }
@@ -109,6 +111,12 @@ remote.OnServerEvent.Connect((player, kind, data) => {
 			skill2: b("skill2"),
 			charge2: n("charge2", 0, 10),
 			reach: n("reach", 0, 1),
+			// The client moves its own hero; the shared game follows within the hero's speed (as on the web).
+			lag: n("lag", 0, 1000),
+			x: n("x", -1e5, 1e5),
+			y: n("y", -1e5, 1e5),
+			warp: n("warp", 0, 1e9),
+			t: n("t", 0, 1e12),
 		});
 	} else if (kind === "pick" && typeIs(data, "string")) room.sim.pickHero(id, validHero(data));
 	else if (kind === "ready") room.sim.setReady(id, data === true);
@@ -137,6 +145,7 @@ function playerRow(id: string, p: SimPlayer): Row {
 		id, p.hero, p.x, p.y, p.aim, p.hp, p.maxHp, flags, p.name, p.owner, p.team, p.lives,
 		p.kos, p.falls, p.respawnIn, p.skillCooldown, p.skill2Cooldown, p.dashCooldown, p.attackSeq, p.skillSeq,
 		p.skill2Seq, p.stun, p.mode, p.buff, p.active2, p.shield, p.color, p.power,
+		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt,
 	];
 }
 
@@ -151,6 +160,8 @@ function snapshot(room: Room, you: string): Snapshot {
 	s.bullets.forEach((b, id) => bullets.push([id, b.kind, b.x, b.y, b.vx, b.vy, b.hostile]));
 	s.zones.forEach((z, id) => zones.push([id, z.kind, z.x, z.y, z.radius, z.life, z.maxLife]));
 	return {
+		t: room.clock,
+		timeStopBy: s.timeStopBy,
 		you,
 		stage: s.stage,
 		phase: s.phase,
@@ -181,6 +192,7 @@ RunService.Heartbeat.Connect((dt) => {
 		room.acc = math.min(room.acc + dt, 0.25);
 		while (room.acc >= STEP) {
 			room.acc -= STEP;
+			room.clock += STEP;
 			const [ok, err] = pcall(() => room.sim.update(STEP));
 			if (!ok) warn(`Riftborn: room ${room.key} (${room.mode}) tick failed: ${err}`); // one bad tick must not stop the room
 		}

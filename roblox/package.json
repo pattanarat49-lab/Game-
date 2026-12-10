@@ -7,7 +7,8 @@
     "build": "npm run port && rbxtsc",
     "place": "npm run build && rojo build -o Riftborn.rbxlx",
     "serve": "rojo serve",
-    "test": "lune run test/headless.luau fuzz"
+    "test": "lune run test/headless.luau fuzz",
+    "grounds": "node tools/render-grounds.mjs && node tools/embed-grounds.mjs"
   },
   "devDependencies": {
     "@rbxts/compiler-types": "3.0.0-types.0",

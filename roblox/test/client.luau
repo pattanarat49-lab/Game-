@@ -83,10 +83,12 @@ _G.__EXTRA.TweenInfo = { new = function(...) return { ... } end }
 
 local heartbeat, render = signal(), signal()
 S.RunService = { Heartbeat = heartbeat, RenderStepped = render, IsStudio = function() return false end, IsRunning = function() return false end, IsClient = function() return false end }
+localPlayer.GetNetworkPing = function() return 0.05 end
 S.Players = { PlayerRemoving = signal(), LocalPlayer = localPlayer }
 S.StarterGui = { SetCoreGuiEnabled = function() end }
 S.TweenService = { Create = function() return { Play = function() end } end }
 local camera = fakeInstance("Camera")
+camera.ViewportSize = Vector2.new(1280, 720)
 S.Workspace = fakeInstance("Workspace"); S.Workspace.CurrentCamera = camera
 S.UserInputService = { TouchEnabled = true, KeyboardEnabled = false, InputBegan = signal(), InputEnded = signal(), TouchMoved = signal(), TouchEnded = signal(),
 	IsKeyDown = function() return false end, GetMouseLocation = function() return R.Vector2.new(400, 300) end }

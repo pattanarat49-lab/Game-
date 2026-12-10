@@ -32,6 +32,8 @@ export const P = {
 	id: 0, hero: 1, x: 2, y: 3, aim: 4, hp: 5, maxHp: 6, flags: 7, name: 8, owner: 9, team: 10, lives: 11,
 	kos: 12, falls: 13, respawnIn: 14, skillCd: 15, skill2Cd: 16, dashCd: 17, attackSeq: 18, skillSeq: 19,
 	skill2Seq: 20, stun: 21, mode: 22, buff: 23, active2: 24, shield: 25, color: 26, power: 27,
+	// For the own hero's movement prediction (as the web client does it).
+	warp: 28, big: 29, slow: 30, slowPct: 31, root: 32, kbSeq: 33, kbx: 34, kby: 35, latch: 36, taunt: 37,
 } as const;
 export const FLAG = { dead: 1, dashing: 2, ready: 4, vanish: 8, late: 16, barrier: 32, stand: 64 } as const;
 export const E = { id: 0, kind: 1, x: 2, y: 3, hp: 4, maxHp: 5, beamState: 6, beamAngle: 7, hitFlash: 8 } as const;
@@ -41,6 +43,9 @@ export const Z = { id: 0, kind: 1, x: 2, y: 3, radius: 4, life: 5, maxLife: 6 } 
 export type Row = (string | number | boolean)[];
 
 export interface Snapshot {
+	/** The room's game clock (seconds) when this was taken: clients replay movement evenly by it. */
+	t: number;
+	timeStopBy: string;
 	/** This client's player id in the game. */
 	you: string;
 	stage: string;

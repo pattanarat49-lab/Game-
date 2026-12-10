@@ -6,3 +6,4 @@ src/shared/sprites.ts
 *.rbxlx
 *.rbxl
 *.tsbuildinfo
+tools/grounds/out/

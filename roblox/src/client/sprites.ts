@@ -68,8 +68,9 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 		t = new Instance("BillboardGui");
 		const size = spriteStuds(hero);
 		t.Size = UDim2.fromScale(size.X, size.Y);
-		// Billboards centre on the adornee: lift the picture so its bottom sits on the ground.
-		t.StudsOffsetWorldSpace = new Vector3(0, size.Y / 2, 0);
+		// Billboards centre on the adornee: lift the picture (up the screen, the camera looks
+		// straight down) so its feet sit on the spot, as the web game's sprites do.
+		t.StudsOffset = new Vector3(0, size.Y / 2, 0);
 		t.LightInfluence = 0;
 		t.ResetOnSpawn = false;
 		t.MaxDistance = 1000;

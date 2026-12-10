@@ -11,7 +11,12 @@ simulation) is **compiled** to Luau instead of rewritten:
 2. `tools/embed-sprites.mjs` turns the hero pictures (`client/src/heroArt.data.ts`,
    `client/src/art.ts`) into pixel runs that Roblox draws as Frames on billboards, so
    no image upload is needed. Output: `src/shared/sprites.ts` (generated).
-3. [roblox-ts](https://roblox-ts.com) compiles everything to Luau in `out/`, and
+3. `npm run grounds` draws the stage floors (boxing ring, dojo, Classic maps) with the
+   web game's own drawing code in headless Chromium (`tools/render-grounds.mjs`, needs
+   `npm install` in `../client` and Playwright) and turns them into one-colour rectangles
+   (`tools/embed-grounds.mjs`), drawn as Frames on flat SurfaceGuis. Output:
+   `src/shared/grounds.ts`, kept in git so a normal build needs no browser.
+4. [roblox-ts](https://roblox-ts.com) compiles everything to Luau in `out/`, and
    [Rojo](https://rojo.space) builds the place file.
 
 Change the game in `../shared` as usual, then rebuild: Roblox gets the same change.
@@ -19,7 +24,7 @@ Change the game in `../shared` as usual, then rebuild: Roblox gets the same chan
 | Folder | What it is |
 | --- | --- |
 | `src/server/` | Runs RiftSim in rooms (one per match), matches players, sends snapshots 20x a second. |
-| `src/client/` | Menu (mode + hero), 3D view from above, HUD, PC and touch controls. |
+| `src/client/` | Menu (mode + hero), the stage seen straight from above like the web game, HUD, PC and touch controls. Own hero moves at once on the device (`predict.ts`, as the web client does); others are replayed evenly by the snapshots' game clock. |
 | `src/shared/` | `js.ts` (JavaScript layer), `simHost.ts` (RiftSim host), `net.ts` (messages). |
 | `test/` | Headless tests with [Lune](https://lune-org.github.io/docs). |
 

@@ -7,9 +7,58 @@ import { areaOf, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORL
 import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
+import { buildGround, hasGround } from "./ground";
 import { heroBillboard, S, spriteStuds } from "./sprites";
 
 export const toWorld = (x: number, y: number, h = 0) => new Vector3(x * S, h, y * S);
+
+/** The floor picture (src/shared/grounds.ts) a stage uses, as in the web game. */
+function groundOf(stage: string, map: number): string | undefined {
+	if (stage === "duel" || stage === "pvp" || stage === "pve") return "ring";
+	if (stage === "tutorial" || stage === "dojo") return "dojo";
+	if (stage === "classic") return `classic${map}`;
+	return undefined;
+}
+
+/**
+ * Where something was at each snapshot (stamped with the server's game clock), so it can be
+ * drawn moving evenly a little in the past, however unevenly the snapshots arrive.
+ */
+class Track {
+	private ts: number[] = [];
+	private ps: Vector2[] = [];
+	add(t: number, p: Vector2) {
+		const n = this.ts.size();
+		if (n > 0 && t <= this.ts[n - 1]) {
+			this.ps[n - 1] = p;
+			return;
+		}
+		this.ts.push(t);
+		this.ps.push(p);
+		if (n + 1 > 10) {
+			this.ts.remove(0);
+			this.ps.remove(0);
+		}
+	}
+	at(t: number): Vector2 {
+		const n = this.ts.size();
+		if (t <= this.ts[0]) return this.ps[0];
+		for (let i = 0; i < n - 1; i++) {
+			const t0 = this.ts[i];
+			const t1 = this.ts[i + 1];
+			if (t < t1) {
+				const a = this.ps[i];
+				const b = this.ps[i + 1];
+				if (b.sub(a).Magnitude > 160) return t - t0 < (t1 - t0) / 2 ? a : b; // a teleport: no sliding across the map
+				return a.Lerp(b, (t - t0) / (t1 - t0));
+			}
+		}
+		return this.ps[n - 1];
+	}
+	last(): Vector2 {
+		return this.ps[this.ps.size() - 1];
+	}
+}
 
 const TEAM_COLORS = [Color3.fromHex("3b7dd8"), Color3.fromHex("d84b3b"), Color3.fromHex("3bd87a"), Color3.fromHex("c93bd8")];
 const RED = Color3.fromHex("e0463c");
@@ -57,7 +106,7 @@ interface HeroView {
 	hpFill: Frame;
 	name: TextLabel;
 	ring: Part;
-	from: Vector2;
+	track: Track;
 	to: Vector2;
 	lastHp: number;
 	attackSeq: number;
@@ -69,6 +118,7 @@ interface ThingView {
 	part: Part;
 	from: Vector2;
 	to: Vector2;
+	track?: Track;
 	extra?: Instance;
 }
 
@@ -81,7 +131,10 @@ export class WorldView {
 	private bullets = new Map<string, ThingView>();
 	private zones = new Map<string, ThingView>();
 	private storm?: Part[];
-	private lerpT = 1;
+	/** The server game time being drawn (a little behind the newest snapshot). */
+	renderT = 0;
+	/** The newest snapshot's time. */
+	private snapT = 0;
 	/** Where the camera looks (world pixels), the player's own hero when they have one. */
 	focus = new Vector2(CENTER_X, CENTER_Y);
 	onHurt?: (x: number, y: number, amount: number, mine: boolean) => void;
@@ -107,7 +160,9 @@ export class WorldView {
 		this.arenaKey = key;
 		this.arena.ClearAllChildren();
 		this.storm = undefined;
-		if (typeIs(area, "table")) this.buildMap(area as ClassicMap);
+		const ground = groundOf(snap.stage, snap.map);
+		if (ground !== undefined && hasGround(ground)) buildGround(ground, this.arena);
+		else if (typeIs(area, "table")) this.buildMap(area as ClassicMap);
 		else if (area === true) this.buildRing();
 		else this.buildField();
 	}
@@ -211,7 +266,7 @@ export class WorldView {
 	apply(snap: Snapshot) {
 		this.buildArena(snap);
 		this.updateStorm(snap);
-		this.lerpT = 0;
+		this.snapT = snap.t;
 		const me = snap.players.find((r) => r[P.id] === snap.you);
 		const myTeam = me ? (me[P.team] as number) : -1;
 		const area = areaOf(snap.stage, snap.map);
@@ -246,14 +301,14 @@ export class WorldView {
 
 		this.syncThings(this.enemies, snap.enemies, E.id, (r) => this.newEnemy(r), (v, r) => this.updateEnemy(v, r));
 		this.syncThings(this.bullets, snap.bullets, B.id, (r) => this.newBullet(r), (v, r) => {
-			v.from = this.currentPos(v);
 			v.to = new Vector2(r[B.x] as number, r[B.y] as number);
+			v.track!.add(this.snapT, v.to);
 		});
 		this.syncThings(this.zones, snap.zones, Z.id, (r) => this.newZone(r), (v, r) => this.updateZone(v, r));
 	}
 
-	private currentPos(v: { from: Vector2; to: Vector2 }) {
-		return v.from.Lerp(v.to, math.min(1, this.lerpT));
+	private currentPos(v: ThingView) {
+		return v.track ? v.track.at(this.renderT) : v.to;
 	}
 
 	private syncThings(views: Map<string, ThingView>, rows: Row[], idIdx: number, make: (r: Row) => ThingView, update: (v: ThingView, r: Row) => void) {
@@ -291,13 +346,12 @@ export class WorldView {
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
 		}
-		v.from = v.from.Lerp(v.to, math.min(1, this.lerpT));
 		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
+		v.track.add(this.snapT, v.to);
 		const hp = r[P.hp] as number;
 		const maxHp = math.max(1, r[P.maxHp] as number);
 		v.hpFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1);
 		v.hpFill.BackgroundColor3 = mine ? Color3.fromHex("4ade80") : ally ? Color3.fromHex("60a5fa") : Color3.fromHex("ef4444");
-		v.ring.Color = mine ? Color3.fromHex("facc15") : ally ? BLUE : RED;
 		const stunned = (r[P.stun] as number) > 0;
 		v.name.Text = `${r[P.name]}${stunned ? "  ★" : ""}`;
 		if (math.abs(hp - v.lastHp) > 0.5) this.onHurt?.(v.to.X, v.to.Y, v.lastHp - hp, mine);
@@ -315,7 +369,8 @@ export class WorldView {
 		v.skill2Seq = seqs[2][0];
 		const flags = r[P.flags] as number;
 		v.pic.Enabled = true;
-		v.ring.Transparency = (flags & FLAG.barrier) !== 0 ? 0.1 : 0.35;
+		v.ring.Color = (flags & FLAG.barrier) !== 0 ? Color3.fromHex("facc15") : new Color3(0, 0, 0);
+		v.ring.Material = (flags & FLAG.barrier) !== 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
 	}
 
 	private newHero(id: string, r: Row, mine: boolean): HeroView {
@@ -323,14 +378,15 @@ export class WorldView {
 		const x = r[P.x] as number;
 		const y = r[P.y] as number;
 		const root = part({ Name: id, Size: new Vector3(0.2, 0.2, 0.2), Transparency: 1, Position: toWorld(x, y, 0) }, this.folder);
-		const ring = part({ Shape: Enum.PartType.Cylinder, Size: new Vector3(0.1, PLAYER_RADIUS * 2.4 * S, PLAYER_RADIUS * 2.4 * S), CFrame: new CFrame(toWorld(x, y, 0.06)).mul(CFrame.Angles(0, 0, math.pi / 2)), Material: Enum.Material.Neon, Transparency: 0.35 }, root);
+		// A soft shadow at the feet, like the web game's.
+		const ring = part({ Shape: Enum.PartType.Cylinder, Size: new Vector3(0.05, PLAYER_RADIUS * 2 * S, PLAYER_RADIUS * 2 * S), CFrame: new CFrame(toWorld(x, y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2)), Color: new Color3(0, 0, 0), Material: Enum.Material.SmoothPlastic, Transparency: 0.6 }, root);
 		const pic = heroBillboard(hero, false);
 		pic.Adornee = root;
 		pic.Parent = root;
 		const info = new Instance("BillboardGui");
 		const size = spriteStuds(hero);
 		info.Size = UDim2.fromOffset(120, 34);
-		info.StudsOffsetWorldSpace = new Vector3(0, size.Y + 0.6, 0);
+		info.StudsOffset = new Vector3(0, size.Y + 0.9, 0); // above the head on screen (the camera looks down)
 		info.Adornee = root;
 		info.LightInfluence = 0;
 		info.Parent = root;
@@ -348,7 +404,9 @@ export class WorldView {
 		fill.Size = UDim2.fromScale(1, 1);
 		fill.Parent = bar;
 		const pos = new Vector2(x, y);
-		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, from: pos, to: pos, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
+		const track = new Track();
+		track.add(this.snapT, pos);
+		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, track, to: pos, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
 	}
 
 	private newEnemy(r: Row): ThingView {
@@ -360,7 +418,7 @@ export class WorldView {
 		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(radius * 2 * S), Position: toWorld(x, y, radius * S), Color: kindColor(kind), Material: Enum.Material.SmoothPlastic }, this.folder);
 		const info = new Instance("BillboardGui");
 		info.Size = UDim2.fromOffset(110, 30);
-		info.StudsOffsetWorldSpace = new Vector3(0, radius * S + 1, 0);
+		info.StudsOffset = new Vector3(0, radius * S + 1, 0);
 		info.LightInfluence = 0;
 		info.Parent = p;
 		const name = label(def?.boss ? string.upper(kind) : "", def?.boss ? 14 : 10, def?.boss ? Color3.fromHex("fca5a5") : undefined);
@@ -380,12 +438,14 @@ export class WorldView {
 		fill.Size = UDim2.fromScale(1, 1);
 		fill.Parent = bar;
 		const pos = new Vector2(x, y);
-		return { part: p, from: pos, to: pos, extra: fill };
+		const track = new Track();
+		track.add(this.snapT, pos);
+		return { part: p, from: pos, to: pos, track, extra: fill };
 	}
 
 	private updateEnemy(v: ThingView, r: Row) {
-		v.from = this.currentPos(v);
 		v.to = new Vector2(r[E.x] as number, r[E.y] as number);
+		v.track!.add(this.snapT, v.to);
 		const fill = v.extra as Frame;
 		fill.Size = UDim2.fromScale(math.clamp((r[E.hp] as number) / math.max(1, r[E.maxHp] as number), 0, 1), 1);
 		v.part.Material = (r[E.hitFlash] as number) > 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
@@ -398,7 +458,9 @@ export class WorldView {
 		const size = bits[0] === "fxo" ? math.clamp((tonumber(bits[3]) ?? 4) * 0.25, 0.4, 2.5) : 0.7;
 		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(size), Color: hostile ? Color3.fromHex("ff5a3c") : kindColor(kind), Material: Enum.Material.Neon, Position: toWorld(r[B.x] as number, r[B.y] as number, 1.2) }, this.folder);
 		const pos = new Vector2(r[B.x] as number, r[B.y] as number);
-		return { part: p, from: pos, to: pos };
+		const track = new Track();
+		track.add(this.snapT, pos);
+		return { part: p, from: pos, to: pos, track };
 	}
 
 	private newZone(r: Row): ThingView {
@@ -442,13 +504,18 @@ export class WorldView {
 		this.shapeZone(v, r);
 	}
 
-	/** Every frame: glide everything toward its latest spot. */
-	step(dt: number) {
-		this.lerpT = math.min(1, this.lerpT + dt * 20); // one snapshot (1/20 s) to catch up
-		for (const [, v] of this.heroes) {
-			const p = v.from.Lerp(v.to, this.lerpT);
-			v.root.CFrame = new CFrame(toWorld(p.X, p.Y, 0));
-			v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.06)).mul(CFrame.Angles(0, 0, math.pi / 2));
+	/**
+	 * Every frame: everything is drawn where it was at `renderT` on the server's clock, our own
+	 * hero where this device has moved it (`mine`).
+	 */
+	step(renderT: number, myId?: string, mine?: Vector2) {
+		this.renderT = renderT;
+		for (const [id, v] of this.heroes) {
+			const p = id === myId && mine ? mine : v.track.at(renderT);
+			// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
+			v.root.CFrame = new CFrame(toWorld(p.X, p.Y, p.Y * 0.002));
+			v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
+			v.to = p;
 		}
 		for (const [, v] of this.enemies) {
 			const p = this.currentPos(v);
@@ -460,10 +527,8 @@ export class WorldView {
 		}
 	}
 
-	/** Where the camera should look: the own hero, smoothed. */
+	/** Where a hero is drawn now. */
 	heroAt(id: string): Vector2 | undefined {
-		const v = this.heroes.get(id);
-		return v ? v.from.Lerp(v.to, this.lerpT) : undefined;
+		return this.heroes.get(id)?.to;
 	}
 }
-
