@@ -15,6 +15,12 @@ type Pt = { x: number; y: number };
 
 const hexColor = (c: number) => Color3.fromRGB((c >> 16) & 255, (c >> 8) & 255, c & 255);
 
+/** Any NaN or infinite number (the web code divides by zero now and then: Phaser just skips those). */
+export function bad(...ns: number[]) {
+	for (const n of ns) if (n !== n || n === math.huge || n === -math.huge) return true;
+	return false;
+}
+
 export class Gfx {
 	private part: Part;
 	private gui: SurfaceGui;
@@ -62,11 +68,13 @@ export class Gfx {
 		// Lying flat, face up, GUI x east and y south (see ground.ts).
 		this.part.CFrame = CFrame.fromMatrix(new Vector3((x + w / 2) * S, this.height, (y + h / 2) * S), new Vector3(-1, 0, 0), new Vector3(0, 0, -1));
 		this.used = { rect: 0, round: 0, ring: 0, box: 0 };
+		this.beginPath();
 	}
 
 	/** Phaser's clear(): everything drawn so far this frame goes. */
 	clear() {
 		this.used = { rect: 0, round: 0, ring: 0, box: 0 };
+		this.beginPath();
 		return this;
 	}
 
@@ -123,6 +131,7 @@ export class Gfx {
 	}
 
 	fillEllipse(x: number, y: number, w: number, h: number) {
+		if (bad(x, y, w, h)) return this;
 		if (w <= 0 || h <= 0 || this.fill.a <= 0.01) return this;
 		// Big discs as horizontal strips: a big, faint UICorner Frame showed as a square in Studio.
 		if (math.max(w, h) > BIG_DISC) {
@@ -148,6 +157,7 @@ export class Gfx {
 	}
 
 	strokeEllipse(x: number, y: number, w: number, h: number) {
+		if (bad(x, y, w, h)) return this;
 		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
 		const f = this.take("ring");
 		const s = f.FindFirstChildOfClass("UIStroke")!;
@@ -164,6 +174,7 @@ export class Gfx {
 	}
 
 	lineBetween(x1: number, y1: number, x2: number, y2: number) {
+		if (bad(x1, y1, x2, y2)) return this;
 		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
 		const dx = x2 - x1;
 		const dy = y2 - y1;
@@ -179,6 +190,7 @@ export class Gfx {
 	}
 
 	fillRect(x: number, y: number, w: number, h: number) {
+		if (bad(x, y, w, h)) return this;
 		if (this.fill.a <= 0.01) return this;
 		if (w < 0) [x, w] = [x + w, -w];
 		if (h < 0) [y, h] = [y + h, -h];
@@ -192,6 +204,7 @@ export class Gfx {
 	}
 
 	strokeRect(x: number, y: number, w: number, h: number) {
+		if (bad(x, y, w, h)) return this;
 		if (this.stroke.a <= 0.01 || this.stroke.w <= 0) return this;
 		const f = this.take("box");
 		const s = f.FindFirstChildOfClass("UIStroke")!;
@@ -296,8 +309,9 @@ export class Gfx {
 		return this;
 	}
 
-	/** A pie slice, filled by the next fillPath. */
+	/** A pie slice, filled by the next fillPath. Like Phaser's, it starts a new path. */
 	slice(x: number, y: number, r: number, a0: number, a1: number, anticlockwise = false) {
+		this.beginPath();
 		this.moveTo(x, y);
 		this.arc(x, y, r, a0, a1, anticlockwise);
 		this.closePath();

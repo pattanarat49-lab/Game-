@@ -9,9 +9,11 @@
 //   depth < 0 -> just over the floor, 0..899 (sorted by y) -> with the heroes, 900+ -> over everything.
 
 import { JSMap } from "./js";
-import { Gfx, S } from "./gfx";
+import { bad, Gfx, S } from "./gfx";
 import { TEX_ALPHA_LEVELS, TEXTURES } from "./textures";
 import { heroFxStyle } from "./herostyle";
+/** Set on in tests to warn about effect pictures given NaN or infinite numbers. */
+export const FX_DEBUG = { on: false };
 export { heroFxStyle };
 
 export interface WZone { kind: string; x: number; y: number; radius: number; life: number; maxLife: number }
@@ -299,16 +301,36 @@ export class WImage {
 					let c = f.BackgroundColor3;
 					if (t && this.tintFill) c = t;
 					else if (t) c = new Color3(c.R * t.R, c.G * t.G, c.B * t.B);
-					// No additive blending here: glowing pictures are lit a little toward white and drawn stronger instead.
-					if (add && this.tint !== 0) c = c.Lerp(new Color3(1, 1, 1), 0.2);
+					let a = (tonumber(f.Name) ?? TEX_ALPHA_LEVELS) / TEX_ALPHA_LEVELS;
+					// No additive blending here. Adding a dark pixel changes almost nothing, so a glowing
+					// picture's brightness becomes its see-through-ness (black backgrounds vanish), and what
+					// stays is lit a little toward white and drawn stronger.
+					if (add) {
+						const m = math.max(c.R, c.G, c.B);
+						if (m < 0.1) {
+							f.Destroy();
+							continue;
+						}
+						c = new Color3(c.R / m, c.G / m, c.B / m);
+						if (this.tint !== 0) c = c.Lerp(new Color3(1, 1, 1), 0.2);
+						a = math.min(1, a * m * 1.25);
+					}
 					f.BackgroundColor3 = c;
-					const a = (tonumber(f.Name) ?? TEX_ALPHA_LEVELS) / TEX_ALPHA_LEVELS;
-					this.bits.push([f, c, add ? math.min(1, a * 1.25) : a]);
+					this.bits.push([f, c, a]);
 				}
 				h.Parent = gui;
 				this.holder = h;
 			} else this.holder = undefined;
 			this.lastAlpha = -1;
+		}
+		if (bad(this.x, this.y, this.scaleX, this.scaleY, this.rotation, this.alpha)) {
+			if (FX_DEBUG.on && !this.data.has("__badwarned")) {
+				this.data.set("__badwarned", true);
+				warn(`bad image ${this.texture.key} x=${this.x} y=${this.y} sx=${this.scaleX} sy=${this.scaleY} r=${this.rotation} a=${this.alpha}`);
+			}
+			gui.Enabled = false;
+			this.lastVisible = false;
+			return;
 		}
 		const dw = this.width * math.abs(this.scaleX);
 		const dh = this.height * math.abs(this.scaleY);

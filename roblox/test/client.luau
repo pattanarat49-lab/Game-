@@ -113,6 +113,7 @@ S.GuiService = { GetGuiInset = function() return R.Vector2.zero end }
 _G.__EXTRA.task = { delay = function() end, spawn = function(f, ...) f(...) end, wait = function() end }
 
 T.load("out/server/main.server.luau")
+T.require(T.shared._kids.webphaser).FX_DEBUG.on = true
 -- The client finds the RemoteEvent the server made in ReplicatedStorage.
 S.ReplicatedStorage._kids.RiftbornNet = clientRemote
 local clientFolder = T.node("Riftborn", T.ROOT .. "out/client", nil, "Folder")
