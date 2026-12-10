@@ -1,0 +1,8 @@
+node_modules/
+out/
+include/
+src/shared/gen/
+src/shared/sprites.ts
+*.rbxlx
+*.rbxl
+*.tsbuildinfo

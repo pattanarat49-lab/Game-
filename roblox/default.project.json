@@ -1,0 +1,27 @@
+{
+  "name": "Riftborn",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "rbxts_include": {
+        "$path": "include",
+        "node_modules": {
+          "$className": "Folder",
+          "@rbxts": { "$path": "node_modules/@rbxts" }
+        }
+      },
+      "Riftborn": { "$path": "out/shared" }
+    },
+    "ServerScriptService": {
+      "Riftborn": { "$path": "out/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Riftborn": { "$path": "out/client" }
+      },
+      "$properties": { "CameraMaxZoomDistance": 400 }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Workspace": { "$properties": { "FilteredStreaming": false } }
+  }
+}
