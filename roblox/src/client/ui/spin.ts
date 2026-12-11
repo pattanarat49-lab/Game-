@@ -8,7 +8,7 @@
 import { RunService, TweenService } from "@rbxts/services";
 import { heroOf } from "shared/gen/game";
 import { HERO_INFO } from "shared/heroinfo";
-import { border, box, button, corner, cssButton, hex, label, make, portrait, shadow } from "./kit";
+import { border, box, corner, cssButton, hex, label, make, pad, portrait, shadow } from "./kit";
 
 export interface SpinActions {
 	/** Spins left; undefined = no limit. */
@@ -49,7 +49,6 @@ const CX = W / 2;
 const HERO_Y = 440; // the hero's feet
 const FX_Y = 318; // the middle of the light show
 const Z = 20;
-const SPARK = "✦";
 
 export class SpinScreen {
 	private back: Frame;
@@ -69,6 +68,7 @@ export class SpinScreen {
 	private equipBtn: TextButton;
 	private spinsEl: TextLabel;
 	private note: TextLabel;
+	private oddsPanel?: Frame;
 	private conns: RBXScriptConnection[] = [];
 	private rays: { f: Frame; base: number; speed: number }[] = [];
 	private aura = 0;
@@ -122,12 +122,13 @@ export class SpinScreen {
 		this.heroPop = make("UIScale", {}, this.heroBox);
 
 		// What the hero does, right under the character.
-		const descBox = box(this.stage, { AnchorPoint: new Vector2(0.5, 0), Position: UDim2.fromOffset(CX, HERO_Y + 18), Size: UDim2.fromOffset(820, 150), BackgroundTransparency: 0.25, BackgroundColor3: hex("#0c0c18"), ZIndex: Z + 3 });
+		const descBox = box(this.stage, { AnchorPoint: new Vector2(0.5, 0), Position: UDim2.fromOffset(CX, HERO_Y + 16), Size: UDim2.fromOffset(860, 0), AutomaticSize: Enum.AutomaticSize.Y, BackgroundTransparency: 0.2, BackgroundColor3: hex("#0c0c18"), ZIndex: Z + 3 });
 		corner(descBox, 8);
 		border(descBox, "#3a3a5a", 2);
-		this.desc = label(descBox, "", 9, "#d8dcf0", {
-			Position: UDim2.fromOffset(16, 10),
-			Size: new UDim2(1, -32, 1, -20),
+		pad(descBox, 10, 16);
+		this.desc = label(descBox, "", 10, "#d8dcf0", {
+			Size: new UDim2(1, 0, 0, 0),
+			AutomaticSize: Enum.AutomaticSize.Y,
 			RichText: true,
 			LineHeight: 1.55,
 			TextXAlignment: Enum.TextXAlignment.Left,
@@ -267,6 +268,7 @@ export class SpinScreen {
 		TweenService.Create(this.heroPop, new TweenInfo(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale: 1 }).Play();
 		this.lightShow(id, false);
 		this.refreshButtons();
+		this.odds();
 	}
 
 	// ------------------------------------------------------------------ what is shown
@@ -321,16 +323,21 @@ export class SpinScreen {
 		const pool = this.act.pool();
 		const count: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 		for (const id of pool) count[starsOf(id)]++;
-		const panel = box(this.stage, { Position: UDim2.fromOffset(W - 290, 16), Size: UDim2.fromOffset(274, 5 * 30), ZIndex: Z + 4 });
+		this.oddsPanel?.Destroy();
+		const panel = box(this.stage, { Position: UDim2.fromOffset(W - 300, 16), Size: UDim2.fromOffset(284, 5 * 34), ZIndex: Z + 4 });
+		this.oddsPanel = panel;
+		let n = 0;
 		for (let s = 5; s >= 1; s--) {
 			const t = TIERS[s];
-			const row = box(panel, { Position: UDim2.fromOffset(0, (5 - s) * 30), Size: UDim2.fromOffset(274, 26), BackgroundTransparency: 0, BackgroundColor3: hex(t.color), ZIndex: Z + 4 });
+			// (Rarities no hero has are left out.)
+			if (count[s] === 0) continue;
+			const row = box(panel, { Position: UDim2.fromOffset(0, n++ * 34), Size: UDim2.fromOffset(284, 30), BackgroundTransparency: 0, BackgroundColor3: hex(t.color), ZIndex: Z + 4 });
 			corner(row, 4);
 			border(row, "#000000", 2, 0.4);
 			make("UIGradient", { Transparency: new NumberSequence(0, 0.45) }, row);
 			const pct = pool.size() > 0 ? (count[s] / pool.size()) * 100 : 0;
 			const txt = pct === 0 ? "0%" : pct < 1 ? string.format("%.1f%%", pct) : string.format("%d%%", math.floor(pct + 0.5));
-			const l = label(row, `${string.rep("★", s)} ${t.name} (${txt})`, 8, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -20, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
+			const l = label(row, `${string.rep("★", s)} ${t.name} (${txt})`, 10, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -20, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
 			l.TextStrokeTransparency = 0.3;
 		}
 	}
@@ -406,15 +413,9 @@ export class SpinScreen {
 		for (let i = 0; i < n; i++) {
 			const a = math.random() * math.pi * 2;
 			const d = (130 + math.random() * 330) * power;
-			const size = 10 + math.random() * 22;
-			const p = spark(this.fxLayer, i % 3 === 0 ? "#ffffff" : color, size, CX, FX_Y);
-			const t = 0.6 + math.random() * 0.7;
-			TweenService.Create(p, new TweenInfo(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Position: UDim2.fromOffset(CX + math.cos(a) * d, FX_Y + math.sin(a) * d * 0.8),
-				Rotation: math.random(-360, 360),
-				TextTransparency: 1,
-			}).Play();
-			task.delay(t + 0.05, () => p.Destroy());
+			const size = 18 + math.random() * 30;
+			const t = 0.8 + math.random() * 0.9;
+			fly(spark(this.fxLayer, i % 3 === 0 ? "#ffffff" : color, size, CX, FX_Y, Z + 2), t, Enum.EasingStyle.Quad, CX + math.cos(a) * d, FX_Y + math.sin(a) * d * 0.8, math.random(-180, 180));
 		}
 	}
 
@@ -428,15 +429,8 @@ export class SpinScreen {
 				this.auraClock -= 1;
 				const x = CX + (math.random() - 0.5) * 260;
 				const y = HERO_Y - math.random() * 60;
-				const p = spark(this.fxLayer, math.random() < 0.3 ? "#ffffff" : this.auraColor, 8 + math.random() * 14, x, y);
-				p.ZIndex = Z + 4;
-				const t = 0.9 + math.random() * 0.9;
-				TweenService.Create(p, new TweenInfo(t, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-					Position: UDim2.fromOffset(x + (math.random() - 0.5) * 50, y - 140 - math.random() * 140),
-					TextTransparency: 1,
-					Rotation: math.random(-180, 180),
-				}).Play();
-				task.delay(t + 0.05, () => p.Destroy());
+				const p = spark(this.fxLayer, math.random() < 0.3 ? "#ffffff" : this.auraColor, 12 + math.random() * 20, x, y, Z + 4);
+				fly(p, 0.9 + math.random() * 0.9, Enum.EasingStyle.Sine, x + (math.random() - 0.5) * 50, y - 150 - math.random() * 150, math.random(-90, 90));
 			}
 		}
 		if (this.shakeLeft > 0) {
@@ -447,16 +441,24 @@ export class SpinScreen {
 	}
 }
 
-function spark(parent: Frame, color: string, size: number, x: number, y: number): TextLabel {
-	// (Arcade has no ✦: BuilderSans draws it.)
-	return label(parent, SPARK, size, color, {
-		Font: Enum.Font.BuilderSans,
-		TextSize: size,
-		AnchorPoint: new Vector2(0.5, 0.5),
-		Position: UDim2.fromOffset(x, y),
-		Size: UDim2.fromOffset(size, size),
-		ZIndex: Z + 2,
-	});
+/** A twinkle: a four-pointed star drawn from two thin diamonds and a bright core (no font has one). */
+function spark(parent: Frame, color: string, size: number, x: number, y: number, z: number): Frame {
+	const f = box(parent, { AnchorPoint: new Vector2(0.5, 0.5), Position: UDim2.fromOffset(x, y), Size: UDim2.fromOffset(size, size), ZIndex: z });
+	const c = hex(color);
+	for (const [w, h] of [[1, 0.22], [0.22, 1]]) {
+		const arm = box(f, { AnchorPoint: new Vector2(0.5, 0.5), Position: UDim2.fromScale(0.5, 0.5), Size: UDim2.fromScale(w, h), BackgroundTransparency: 0, BackgroundColor3: c, ZIndex: z });
+		make("UICorner", { CornerRadius: new UDim(0.5, 0) }, arm);
+	}
+	const core = box(f, { AnchorPoint: new Vector2(0.5, 0.5), Position: UDim2.fromScale(0.5, 0.5), Size: UDim2.fromScale(0.34, 0.34), BackgroundTransparency: 0, BackgroundColor3: hex("#ffffff"), Rotation: 45, ZIndex: z });
+	return f;
+}
+
+/** Send a twinkle off: move, turn and fade out, then remove it. */
+function fly(f: Frame, t: number, style: Enum.EasingStyle, x: number, y: number, turn: number) {
+	const info = new TweenInfo(t, style, Enum.EasingDirection.Out);
+	TweenService.Create(f, info, { Position: UDim2.fromOffset(x, y), Rotation: turn, Size: f.Size.add(UDim2.fromOffset(-f.Size.X.Offset * 0.5, -f.Size.Y.Offset * 0.5)) }).Play();
+	for (const k of f.GetChildren()) if (k.IsA("Frame")) TweenService.Create(k, new TweenInfo(t, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency: 1 }).Play();
+	task.delay(t + 0.05, () => f.Destroy());
 }
 
 /** RichText needs <, > and & written out. */
