@@ -222,7 +222,8 @@ export class Controls {
 		}
 		const dashing = now < this.castUntil.dash;
 		if (dashing && this.aimedDash) [left, right, up, down] = [false, false, false, false];
-		this.preview(this.overCancel ? undefined : slot ?? (this.held.dash ? "dash" : undefined));
+		// Skills get the web game's own guide (aimGuide(), drawn by the world); DASH keeps the arrow.
+		this.preview(!this.overCancel && !slot && this.held.dash ? "dash" : undefined);
 		this.updateButtons();
 		this.updateCancel();
 		return {
@@ -238,6 +239,18 @@ export class Controls {
 			charge2: math.round(this.charge2 * 10) / 10,
 			reach: math.round(this.reach * 100) / 100,
 		};
+	}
+
+	/** The skill being aimed now, for the web's skill guide (undefined: none, or over CANCEL / a tap with nobody to aim at). */
+	aimGuide(): { skill: SkillDef; aim: number; reach: number; charging: boolean; charge2: number; chargeFull: number } | undefined {
+		const me = this.me;
+		const slot = this.holding();
+		if (!slot || !me || me.dead || this.overCancel) return undefined;
+		if (this.touch && !this.drag && !this.nearestFoe) return undefined;
+		const sk = this.skillOf(slot);
+		if (!sk) return undefined;
+		const ready = slot === "skill" ? me.skillCd <= 0 : me.skill2Cd <= 0;
+		return { skill: sk, aim: this.aim, reach: this.reach, charging: isChargeSkill(sk) && ready, charge2: this.charge2, chargeFull: chargeTimeOf(sk) };
 	}
 
 	/** The point on the ground under the mouse, in world pixels. */

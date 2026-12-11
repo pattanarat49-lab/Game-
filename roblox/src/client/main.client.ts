@@ -15,6 +15,7 @@ import { gameSize, Hud } from "./ui/hud";
 import { Lobby, LobbyMode } from "./ui/lobby";
 import { PortalPanel } from "./ui/portal";
 import { toWorld, WorldView } from "./world";
+import { drawGuide } from "./webfx";
 
 const player = Players.LocalPlayer;
 const playerGui = player.WaitForChild("PlayerGui") as PlayerGui;
@@ -355,6 +356,19 @@ RunService.RenderStepped.Connect((dt) => {
 	flashFrame.BackgroundColor3 = fl.color;
 	flashFrame.BackgroundTransparency = fl.left > 0 ? 1 - 0.6 * (fl.left / math.max(0.01, fl.time)) : 1;
 	world.step(renderT, math.min(dt, 0.1), [f.X - viewW / 2 - 40, f.Y - viewH / 2 - 40, viewW + 80, viewH + 80], last?.you, mine);
+	// Holding a skill: the web game's own guide of where it reaches (lane, cone, circle...).
+	{
+		const view: [number, number, number, number] = [f.X - viewW / 2 - 40, f.Y - viewH / 2 - 40, viewW + 80, viewH + 80];
+		const ga = controls.aimGuide();
+		const at = mine ?? (last && world.heroAt(last.you));
+		const heroId = controls.me?.hero;
+		drawGuide(
+			world.fx,
+			ga && at && heroId && last ? { ...ga, heroRange: heroOf(heroId).range, x: at.X, y: at.Y - 5 * 1.5, stage: last.stage, map: last.map ?? 0 } : undefined,
+			view,
+			zoom,
+		);
+	}
 
 	// Controls -> server, about 30 times a second (button changes at once).
 	if (last) {

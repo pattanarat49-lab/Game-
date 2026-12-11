@@ -5,7 +5,11 @@
 
 import { WebScene } from "shared/gen/web_webscene";
 import { playHitFx } from "shared/gen/web_herofx";
-import { heroOf } from "shared/gen/game";
+import { heroOf, SkillDef } from "shared/gen/game";
+import { classicMap } from "shared/gen/maps";
+import { ROYALE_MAP } from "shared/gen/royale";
+import { Gfx } from "shared/gfx";
+import { depthHeight } from "shared/webphaser";
 import { JSMap } from "shared/js";
 import { WBullet, WebWorld, WEnemy, WImage, WPlayer, WPlayerView, WState, WZone } from "shared/webphaser";
 import { B, E, P, Row, Snapshot, Z } from "shared/net";
@@ -24,7 +28,11 @@ export class WebFx {
 		enemies: new JSMap<string, WEnemy>(),
 	};
 
+	/** The aim guide under our hero while a skill is held (the web's aimGuide, depth -1). */
+	private guideGfx: Gfx;
+
 	constructor(folder: Instance) {
+		this.guideGfx = new Gfx(folder, depthHeight(-1));
 		this.world = new WebWorld(folder);
 		this.scene = new WebScene(this.world);
 		this.scene.room = { sessionId: "", state: this.state };
@@ -172,6 +180,10 @@ export class WebFx {
 		this.scene.walkDust(x, y, px);
 	}
 
+	guide() {
+		return this.guideGfx;
+	}
+
 	/** Every frame. `bulletAt` gives a shot's position as drawn (the same clock as the heroes). */
 	step(dt: number, view: [number, number, number, number], bulletAt: (id: string) => Vector2 | undefined) {
 		const st = this.state;
@@ -201,6 +213,42 @@ export class WebFx {
 		sc.endFrame();
 		this.world.step(dt, view);
 	}
+}
+
+/** What is being aimed, for the web game's own skill guide (GameScene.drawSkillGuide). */
+export interface GuideAim {
+	skill: SkillDef;
+	heroRange: number;
+	x: number;
+	y: number;
+	aim: number;
+	reach: number;
+	charging: boolean;
+	charge2: number;
+	chargeFull: number;
+	stage: string;
+	map: number;
+}
+
+export function drawGuide(fx: WebFx, a: GuideAim | undefined, view: [number, number, number, number], zoom: number) {
+	const sc = fx.scene;
+	const g = fx.guide();
+	sc.pierceLabel?.setVisible(false);
+	g.begin(view[0], view[1], view[2], view[3]);
+	if (a) {
+		sc.aim = a.aim;
+		sc.reach = a.reach;
+		sc.charging2 = a.charging;
+		sc.charge2 = a.charge2;
+		sc.chargeFull = a.chargeFull;
+		sc.guideMap = a.stage === "classic" ? classicMap(a.map) : a.stage === "royale" ? ROYALE_MAP : undefined;
+		// Lines a set number of screen pixels thick, as on the web (guidePx = 1 / zoom).
+		const z = sc.cameras.main.zoom;
+		sc.cameras.main.zoom = zoom;
+		sc.drawSkillGuide(g as never, a.skill, a.heroRange, a.x, a.y);
+		sc.cameras.main.zoom = z;
+	}
+	g.end();
 }
 
 function syncMap<T extends object>(map: JSMap<string, T>, rows: Row[], idIdx: number, apply: (r: Row, v: T) => void, make: (r: Row) => T) {
