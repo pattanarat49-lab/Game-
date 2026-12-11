@@ -101,6 +101,7 @@ interface Strand {
 }
 /** Every grass strand of the current map, moved by swayGrass. */
 let strands: Strand[] = [];
+let swayFrame = 0;
 
 /** Lays a strand's segments along its curve, swayed by `sway` (radians at the tip). */
 function placeStrand(sw: Strand, sway: number, out?: [BasePart[], CFrame[]]) {
@@ -127,7 +128,9 @@ function placeStrand(sw: Strand, sway: number, out?: [BasePart[], CFrame[]]) {
  * heroes walking through it. Only strands inside `view` (x, y, w, h in world px) are moved.
  */
 export function swayGrass(time: number, dt: number, view: [number, number, number, number], heroes: Vector2[]) {
-	if (strands.size() === 0) return;
+	if (strands.size() === 0 || Workspace.GetAttribute("GrassSway") === false) return;
+	// Half the strands each frame (each one moves 30 times a second at 60 fps): half the cost.
+	swayFrame++;
 	if (strands[0].parts[0].Parent === undefined) {
 		strands = [];
 		return;
@@ -135,8 +138,10 @@ export function swayGrass(time: number, dt: number, view: [number, number, numbe
 	const [vx, vy, vw, vh] = view;
 	const parts: BasePart[] = [];
 	const cfs: CFrame[] = [];
+	dt *= 2;
 	const ease = math.min(1, dt * 4);
-	for (const sw of strands) {
+	for (let i = swayFrame % 2; i < strands.size(); i += 2) {
+		const sw = strands[i];
 		if (sw.x < vx - 30 || sw.x > vx + vw + 30 || sw.y < vy - 30 || sw.y > vy + vh + 30) continue;
 		let want = 0;
 		for (const h of heroes) {
