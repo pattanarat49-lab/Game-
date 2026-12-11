@@ -11,6 +11,7 @@ import {
 	L_BRIDGE, L_CLIFF, L_DEEP, L_FALL, L_FARM, L_FLOWERS, L_GRASS, L_GRASS2, L_MOUNTAIN, L_PATH, L_PLAZA, L_RUIN, L_SAND, L_SNOW, L_WATER,
 	OpenMap,
 } from "shared/gen/world";
+import { Workspace } from "@rbxts/services";
 import { S } from "./sprites";
 
 const B = BLOCK * S; // one block in studs
@@ -84,11 +85,78 @@ const runMid = (g: Grid, r: number, c0: number, len: number) => [g.ox + (c0 + le
 
 const FLOOR_Y = 0; // top of the floor
 
+const STRAND_SEGS = 3;
+interface Strand {
+	parts: BasePart[];
+	x: number;
+	y: number;
+	/** Direction (0 = up the screen), curve, length (px), height (studs). */
+	a: number;
+	bend: number;
+	l: number;
+	h: number;
+	phase: number;
+	/** Bent aside by a hero walking through (-1..1), eases back. */
+	push: number;
+}
+/** Every grass strand of the current map, moved by swayGrass. */
+let strands: Strand[] = [];
+
+/** Lays a strand's segments along its curve, swayed by `sway` (radians at the tip). */
+function placeStrand(sw: Strand, sway: number, out?: [BasePart[], CFrame[]]) {
+	const seg = sw.l / STRAND_SEGS;
+	let x = sw.x;
+	let y = sw.y;
+	for (let k = 0; k < STRAND_SEGS; k++) {
+		const f = (k + 0.5) / STRAND_SEGS;
+		const a = sw.a + (sw.bend + sway + sw.push * 0.9) * f;
+		const dx = math.sin(a) * seg;
+		const dy = -math.cos(a) * seg;
+		const cf = new CFrame(new Vector3((x + dx / 2) * S, sw.h + k * 0.004, (y + dy / 2) * S)).mul(CFrame.Angles(0, -a, 0));
+		if (out) {
+			out[0].push(sw.parts[k]);
+			out[1].push(cf);
+		} else sw.parts[k].CFrame = cf;
+		x += dx;
+		y += dy;
+	}
+}
+
+/**
+ * Every frame: the grass waves in the wind (a slow wave rolling across the field) and bends away from
+ * heroes walking through it. Only strands inside `view` (x, y, w, h in world px) are moved.
+ */
+export function swayGrass(time: number, dt: number, view: [number, number, number, number], heroes: Vector2[]) {
+	if (strands.size() === 0) return;
+	if (strands[0].parts[0].Parent === undefined) {
+		strands = [];
+		return;
+	}
+	const [vx, vy, vw, vh] = view;
+	const parts: BasePart[] = [];
+	const cfs: CFrame[] = [];
+	const ease = math.min(1, dt * 4);
+	for (const sw of strands) {
+		if (sw.x < vx - 30 || sw.x > vx + vw + 30 || sw.y < vy - 30 || sw.y > vy + vh + 30) continue;
+		let want = 0;
+		for (const h of heroes) {
+			const dx = sw.x - h.X;
+			const dy = sw.y - h.Y;
+			if (math.abs(dx) < 16 && dy > -22 && dy < 12) want = math.clamp(dx / 8, -1, 1) || 0.5;
+		}
+		sw.push += (want - sw.push) * (want !== 0 ? math.min(1, dt * 12) : ease);
+		const wind = math.sin(time * 1.7 + sw.phase) * 0.22 + math.sin(time * 3.1 + sw.phase * 1.7) * 0.07;
+		placeStrand(sw, wind, [parts, cfs]);
+	}
+	if (parts.size() > 0) Workspace.BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged);
+}
+
 /**
  * The solid and see-through blocks of a tile map: walls, crates, fences, tall grass, water.
  * `solidColor` lets the Open World / dungeon pick colours per block (cliffs, ruins) instead of the theme's.
  */
 function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number, r: number) => [Color3, Color3] | false) {
+	strands = [];
 	const wall = hex(th.wall);
 	const wallTop = hex(th.wallTop);
 	const crate = hex(th.crate);
@@ -204,22 +272,30 @@ function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number,
 			}
 		}
 
-	// --- tall grass (user's reference 2026-12-11): one thick patch per clump (no tile seams), covered in
-	// thin blades pointing up the screen in light and shaded strokes, a dense row of tall blades along the
-	// back edge, short ones at the sides, a darker front side and a shadow on the ground under it.
-	// Everything stays under 0.3 studs high so heroes (lifted to at least 0.45) draw over it.
+	// --- tall grass (user 2026-12-11: "not stiff, make it strands that sway"): a soft patch per clump,
+	// covered in many thin curved strands of grass (each three narrowing segments, darker at the root,
+	// light at the tip) that wave in the wind (swayGrass, every frame) and bend away from heroes walking
+	// through. Tall strands along the back edge, short ones fanning out at the sides, a darker front side
+	// and a shadow on the ground. Everything stays under 0.3 studs so heroes (at least 0.45) draw over it.
 	const isBush = (c: number, r: number) => t(c, r) === T_BUSH;
-	const light = mix(bush, Color3.fromRGB(255, 255, 255), 0.22);
-	const shade = mix(bush, bushDark, 0.55);
+	const tip = mix(bush, Color3.fromRGB(255, 255, 230), 0.32);
+	const root = mix(bush, bushDark, 0.6);
 	const front = mix(bushDark, Color3.fromRGB(0, 0, 0), 0.1);
 	runs(g, (c, r) => (isBush(c, r) ? 1 : undefined), (r, c0, len) => {
 		const [x, y] = runMid(g, r, c0, len);
-		part(parent, new Vector3(len * B, 0.2, B), at(x, y, FLOOR_Y + 0.12), bush);
+		part(parent, new Vector3(len * B, 0.2, B), at(x, y, FLOOR_Y + 0.12), mix(bush, bushDark, 0.35));
 	});
-	/** One blade: a long thin wedge laid flat, base on (x, y), pointing along `a` (0 = up the screen), leaning left or right. */
-	const blade = (x: number, y: number, a: number, w: number, l: number, h: number, color: Color3, lean: number) => {
-		const cf = new CFrame(at(x, y, h)).mul(CFrame.Angles(0, -a, 0)).mul(new CFrame(0, 0, (-l * S) / 2)).mul(CFrame.Angles(0, 0, (lean * math.pi) / 2));
-		part(parent, new Vector3(0.04, w * S, l * S), at(x, y, h), color, { cf, wedge: true });
+	/** One strand: base (x, y) px, pointing along a (0 = up the screen), curving by `bend`, l px long, w px wide at the root. */
+	const strand = (x: number, y: number, a: number, bend: number, l: number, w: number, h: number, light: number) => {
+		const parts: BasePart[] = [];
+		for (let k = 0; k < STRAND_SEGS; k++) {
+			const f = k / (STRAND_SEGS - 1);
+			const col = f < 0.5 ? root.Lerp(bush, f * 2) : bush.Lerp(tip, (f - 0.5) * 2 * light);
+			parts.push(part(parent, new Vector3(w * S * (1 - k * 0.3), 0.03, ((l / STRAND_SEGS) * 1.15) * S), at(x, y, h), col));
+		}
+		const sw: Strand = { parts, x, y, a, bend, l, h, phase: (x * 0.045 + y * 0.03) % (math.pi * 2), push: 0 };
+		strands.push(sw);
+		placeStrand(sw, 0);
 	};
 	for (let r = 0; r < g.rows; r++)
 		for (let c = 0; c < g.cols; c++) {
@@ -227,30 +303,32 @@ function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number,
 			const x0 = g.ox + c * BLOCK;
 			const y0 = g.oy + r * BLOCK;
 			const seed = (c * 73 + r * 151) % 997;
-			const jit = (i: number, k: number) => (((seed + i * k) % 7) - 3) / 3; // -1..1
-			const lean = (i: number) => ((seed + i) % 2 === 0 ? 1 : -1);
+			const rnd = (i: number, k: number) => ((seed * 31 + i * k * 17 + i * 7) % 101) / 100; // 0..1
 			const openFront = !isBush(c, r + 1);
 			if (openFront) {
-				part(parent, new Vector3(B, 0.02, B * 0.3), at(x0 + BLOCK / 2, y0 + BLOCK * 0.85, FLOOR_Y + 0.23), front);
+				part(parent, new Vector3(B, 0.02, B * 0.3), at(x0 + BLOCK / 2, y0 + BLOCK * 0.85, FLOOR_Y + 0.21), front);
 				part(parent, new Vector3(B, 0.02, B * 0.3), at(x0 + BLOCK / 2, y0 + BLOCK * 1.15, FLOOR_Y + 0.015), new Color3(0, 0, 0), { transparency: 0.7 });
 			}
+			// back edge open: a fringe of tall strands sticking out past the top
 			if (!isBush(c, r - 1))
-				for (let i = 0; i < 7; i++)
-					blade(x0 + (i + 0.5) * (BLOCK / 7), y0 + BLOCK * 0.1, jit(i, 3) * 0.12, BLOCK * 0.17, BLOCK * (0.42 + 0.14 * jit(i, 11)), FLOOR_Y + 0.24, i % 3 === 0 ? light : bush, lean(i));
+				for (let i = 0; i < 5; i++)
+					strand(x0 + (i + 0.3 + rnd(i, 3) * 0.4) * (BLOCK / 5), y0 + BLOCK * 0.25, (rnd(i, 5) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.9, BLOCK * (0.7 + 0.35 * rnd(i, 11)), 2.2, FLOOR_Y + 0.235, 1);
+			// open sides: short strands fanning outwards
 			for (const [open, side, xe] of [
-				[!isBush(c - 1, r), -1, x0 + BLOCK * 0.04],
-				[!isBush(c + 1, r), 1, x0 + BLOCK * 0.96],
+				[!isBush(c - 1, r), -1, x0 + BLOCK * 0.12],
+				[!isBush(c + 1, r), 1, x0 + BLOCK * 0.88],
 			] as [boolean, number, number][])
 				if (open)
-					for (let i = 0; i < 4; i++)
-						blade(xe, y0 + (i + 0.5) * (BLOCK / 4), side * (0.55 + jit(i, 7) * 0.15), BLOCK * 0.16, BLOCK * (0.2 + 0.06 * jit(i, 13)), FLOOR_Y + 0.24, bush, lean(i));
+					for (let i = 0; i < 2; i++)
+						strand(xe, y0 + (i + 0.5) * (BLOCK / 2), side * (0.7 + rnd(i, 13) * 0.4), side * 0.4, BLOCK * (0.38 + 0.15 * rnd(i, 3)), 1.8, FLOOR_Y + 0.235, 0.6);
+			// the body: rows of strands, the front rows drawn over the ones behind
 			for (let row = 0; row < 3; row++) {
 				if (row === 2 && openFront) continue;
 				for (let i = 0; i < 4; i++) {
 					const k = row * 4 + i;
-					const bx = x0 + ((i + 0.5 + (row % 2) * 0.5) / 4.5) * BLOCK + jit(k, 3);
-					const by = y0 + (0.36 + row * 0.27) * BLOCK;
-					blade(bx, by, jit(k, 5) * 0.15, BLOCK * 0.13, BLOCK * (0.34 + 0.08 * jit(k, 9)), FLOOR_Y + 0.25 + row * 0.005, (k + row) % 2 === 0 ? light : shade, lean(k));
+					const bx = x0 + ((i + 0.3 + (row % 2) * 0.5 + rnd(k, 3) * 0.3) / 4.3) * BLOCK;
+					const by = y0 + (0.45 + row * 0.26) * BLOCK;
+					strand(bx, by, (rnd(k, 5) - 0.5) * 0.7, (rnd(k, 9) - 0.5) * 1.1, BLOCK * (0.42 + 0.22 * rnd(k, 11)), 2, FLOOR_Y + 0.24 + row * 0.008, (k + row) % 3 === 0 ? 1 : 0.55);
 				}
 			}
 		}

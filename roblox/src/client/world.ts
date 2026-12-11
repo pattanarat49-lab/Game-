@@ -8,7 +8,7 @@ import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, 
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot } from "shared/net";
 import { buildGround, hasGround } from "./ground";
-import { buildArenaMap, buildDungeonMap, buildOpenWorld } from "./maps3d";
+import { buildArenaMap, buildDungeonMap, buildOpenWorld, swayGrass } from "./maps3d";
 import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
 import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
@@ -580,6 +580,9 @@ export class WorldView {
 			const p = this.currentPos(v);
 			v.part.Position = toWorld(p.X, p.Y, 1.2);
 		}
+		const walkers: Vector2[] = [];
+		for (const [, v] of this.heroes) walkers.push(v.drawn);
+		swayGrass(os.clock(), dt, view, walkers);
 		this.fx.step(dt, view, (id) => {
 			const b = this.bullets.get(id);
 			return b ? this.currentPos(b) : undefined;
