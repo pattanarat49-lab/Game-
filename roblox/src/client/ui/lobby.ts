@@ -76,7 +76,8 @@ export class Lobby {
 	private classic: boolean;
 	private royale: boolean;
 
-	constructor(parent: Instance, private act: LobbyActions, private mode: LobbyMode, private gui: ScreenGui) {
+	/** teamSize: heroes a side in Classic (3, or 1 for a matchmade Classic 1v1). */
+	constructor(parent: Instance, private act: LobbyActions, private mode: LobbyMode, private gui: ScreenGui, private teamSize = 3) {
 		this.pve = mode === "pve";
 		this.royale = mode === "royale";
 		this.classic = mode === "classic" || this.royale;
@@ -116,7 +117,7 @@ export class Lobby {
 		const title = label(col, "PLAYER SELECT", titleSize, "#b8ff5a", { Size: new UDim2(1, 0, 0, titleSize + 2), Position: UDim2.fromOffset(0, y), ZIndex: 8 });
 		title.TextWrapped = false;
 		shadow(title, 3, 3, "#1a3a10");
-		const sub = this.pve ? "TRAINING - 1 TO 4 PLAYERS VS BOT" : this.royale ? "BATTLE ROYALE - 8 PLAYERS, LAST ONE STANDING" : this.classic ? "CLASSIC 3V3 - RED VS BLUE" : "PVP ARENA - 1 VS 1";
+		const sub = this.pve ? "TRAINING - 1 TO 4 PLAYERS VS BOT" : this.royale ? "BATTLE ROYALE - 8 PLAYERS, LAST ONE STANDING" : this.classic ? `CLASSIC ${this.teamSize}V${this.teamSize} - RED VS BLUE` : "PVP ARENA - 1 VS 1";
 		y += titleSize + 0.6 * vh;
 		const subSize = math.floor(titleSize * 0.45);
 		label(col, sub, subSize, "#9fd8ff", { Size: new UDim2(1, 0, 0, subSize + 2), Position: UDim2.fromOffset(0, y), ZIndex: 8 });
@@ -237,7 +238,7 @@ export class Lobby {
 					join.Activated.Connect(() => this.act.team(team));
 					this.joinButtons[team] = join;
 					const rest = box(c, { Size: new UDim2(1, 0, 1, -jh - vh), Position: UDim2.fromOffset(0, jh + vh), ZIndex: 7 });
-					for (let i = 0; i < 3; i++) this.teamSlots[team].push(this.side(rest, team === 1 ? "red" : "blue", team === 1 ? "RED" : "BLUE", i, 3, "classic", rowH - jh - vh));
+					for (let i = 0; i < this.teamSize; i++) this.teamSlots[team].push(this.side(rest, team === 1 ? "red" : "blue", team === 1 ? "RED" : "BLUE", i, 3, "classic", rowH - jh - vh));
 				}
 			}
 		} else {
@@ -481,7 +482,7 @@ export class Lobby {
 			});
 			const join = this.joinButtons[team];
 			if (join) {
-				const off = me?.team === team || teams[team].size() >= 3 || !!me?.ready;
+				const off = me?.team === team || teams[team].size() >= this.teamSize || !!me?.ready;
 				join.Active = !off;
 				join.BackgroundTransparency = off ? 0.6 : 0;
 				join.TextTransparency = off ? 0.6 : 0;
@@ -506,7 +507,9 @@ export class Lobby {
 				: "Match in progress: pick a hero and press READY to take a bot's place"
 			: snap.notice !== ""
 				? snap.notice
-				: me?.ready && waiting > 0
+				: (snap.arriving ?? 0) > 0
+					? `Waiting for ${snap.arriving} matched player${(snap.arriving ?? 0) > 1 ? "s" : ""} to arrive...`
+					: me?.ready && waiting > 0
 					? `Waiting for ${waiting} player${waiting > 1 ? "s" : ""} to get ready...`
 					: "";
 	}

@@ -5,6 +5,7 @@
 
 import { TweenService } from "@rbxts/services";
 import { HERO_CLASSES, HERO_IDS, heroClass, heroOf } from "shared/gen/game";
+import { QueueId } from "shared/net";
 import { ASSETS } from "./assets";
 import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
@@ -17,6 +18,8 @@ export interface HomeActions {
 	setFav: (id: string) => void;
 	/** Start a mode: solo = a room of your own, code = a room number to meet friends in ("" = any open room). */
 	play: (stage: PlayStage, solo: boolean, code: string) => void;
+	/** FIND MATCH: join a matchmaking queue shared by every server. */
+	findMatch: (queue: QueueId) => void;
 	attackMode: () => "default" | "advance";
 	setAttackMode: (m: "default" | "advance") => void;
 }
@@ -294,6 +297,18 @@ export class Home {
 			this.cardButton(btns, "CHOOSE", "solo", () => {
 				close();
 				this.showDungeons();
+			}, 1);
+		}
+		// Matchmaking: players from every server who press FIND MATCH are put in the same game.
+		const queues: { q: QueueId; title: string; tag: string; text: string }[] = [
+			{ q: "c1", title: "CLASSIC 1v1", tag: "MATCHMAKING · ALL SERVERS", text: "One hero a side on the Classic maps. Press FIND MATCH to meet a player from any server. 3 lives each." },
+			{ q: "c3", title: "CLASSIC 3v3", tag: "MATCHMAKING · ALL SERVERS", text: "Find 5 players from any server for Red vs Blue. If it takes long, the match starts with bots in the empty slots." },
+		];
+		for (const m of queues) {
+			const btns = this.card(grid, n++, m.title, m.tag, m.text, true);
+			this.cardButton(btns, "FIND MATCH", "online", () => {
+				close();
+				this.act.findMatch(m.q);
 			}, 1);
 		}
 		const room = { value: "" };

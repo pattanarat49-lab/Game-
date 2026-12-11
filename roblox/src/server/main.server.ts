@@ -2,9 +2,10 @@
 // the web server) in "rooms", one per match, and sends each player a snapshot of their
 // room ~20 times a second. Players' controls come in through the same RemoteEvent.
 
-import { DataStoreService, Players, ReplicatedStorage, RunService } from "@rbxts/services";
+import { DataStoreService, Players, ReplicatedStorage, RunService, TeleportService } from "@rbxts/services";
 import { HERO_IDS, StageId } from "shared/gen/game";
-import { MODES, ModeId, JoinRequest, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
+import { MODES, ModeId, JoinRequest, MatchNote, QUEUES, QueueId, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
+import { cancel as cancelQueue, enqueue, matchOf, onMatchServer, startMatchmaking } from "./matchmaking";
 import { HostState, newSim } from "shared/simHost";
 import type { RiftSim, SimBullet, SimEnemy, SimPlayer, SimZone } from "shared/gen/sim";
 
@@ -30,7 +31,21 @@ interface Room {
 	sendAcc: number;
 	/** Game time run so far (seconds), stamped on snapshots. */
 	clock: number;
+	/** A matchmade Classic game: who may join; the match does not start until everyone has arrived. */
+	match?: MatchRoom;
 }
+
+interface MatchRoom {
+	queue: QueueId;
+	/** Players the match was made for. */
+	expect: number;
+	/** UserIds allowed in (undefined = anyone sent to this match server). */
+	allowed?: Set<number>;
+}
+
+/** Seconds a match waits for its players to arrive before READY counts anyway (bots take empty seats). */
+const ARRIVE_WAIT = 25;
+const matchRooms = new Map<string, Room>();
 
 const rooms = new Set<Room>();
 const roomOf = new Map<Player, Room>();
@@ -70,15 +85,52 @@ function leave(player: Player) {
 	if (id !== undefined) room.sim.removePlayer(id);
 	let left = 0;
 	room.members.forEach(() => left++);
-	if (left === 0) rooms.delete(room);
+	if (left === 0) {
+		rooms.delete(room);
+		if (room.match) matchRooms.delete(room.code);
+	}
+}
+
+const memberCount = (room: Room) => {
+	let n = 0;
+	room.members.forEach(() => n++);
+	return n;
+};
+
+/** A matchmade Classic room (Classic 1v1 = one hero a side, 3v3 = three). */
+function openMatch(key: string, queue: QueueId, expect: number, allowed?: Set<number>): Room {
+	const room = openRoom("classic", key);
+	room.sim.classicTeamSize = QUEUES[queue].team;
+	room.match = { queue, expect, allowed };
+	room.sim.holdStart = true;
+	matchRooms.set(key, room);
+	return room;
+}
+
+/** A matchmade room may start once everyone is in (or after ARRIVE_WAIT). */
+function matchReadyOpen(room: Room) {
+	const m = room.match;
+	return !m || memberCount(room) >= m.expect || room.clock >= ARRIVE_WAIT;
+}
+
+function noteTo(player: Player, note: MatchNote) {
+	remote.FireClient(player, "mm", note);
 }
 
 function join(player: Player, req: JoinRequest) {
 	leave(player);
-	const mode = MODES.find((m) => m.id === req.mode)?.id ?? "duel";
+	cancelQueue(player, true);
+	let mode: ModeId = MODES.find((m) => m.id === req.mode)?.id ?? "duel";
 	const hero = validHero(req.hero);
 	const code = typeIs(req.code, "string") ? req.code.upper().gsub("[^%w]", "")[0].sub(1, 8) : "";
-	const room = findRoom(mode, req.solo === true, code);
+	let room: Room | undefined;
+	if (typeIs(req.match, "string")) {
+		const r = matchRooms.get(req.match);
+		if (!r || (r.match?.allowed && !r.match.allowed.has(player.UserId))) return;
+		room = r;
+		mode = "classic";
+	}
+	room = room ?? findRoom(mode, req.solo === true, code);
 	const id = idOf(player);
 	room.members.set(player, id);
 	roomOf.set(player, room);
@@ -96,7 +148,17 @@ function join(player: Player, req: JoinRequest) {
 
 remote.OnServerEvent.Connect((player, kind, data) => {
 	if (kind === "join" && typeIs(data, "table")) return join(player, data as JoinRequest);
-	if (kind === "leave") return leave(player);
+	if (kind === "leave") {
+		leave(player);
+		// Out of a match server: back to the game's public servers.
+		if (onMatchServer()) pcall(() => TeleportService.TeleportAsync(game.PlaceId, [player]));
+		return;
+	}
+	if (kind === "queue" && typeIs(data, "string") && QUEUES[data as QueueId] !== undefined) {
+		leave(player);
+		return enqueue(player, data as QueueId);
+	}
+	if (kind === "unqueue") return cancelQueue(player);
 	const room = roomOf.get(player);
 	const id = room?.members.get(player);
 	if (!room || id === undefined) return;
@@ -134,6 +196,34 @@ remote.OnServerEvent.Connect((player, kind, data) => {
 });
 
 Players.PlayerRemoving.Connect(leave);
+
+// ------------------------------------------------------------------ matchmaking (Classic 1v1 / 3v3)
+
+let nextMatch = 1;
+startMatchmaking({
+	notify: (p, note) => noteTo(p, note),
+	startHere: (queue, players) => {
+		const key = `mm:${nextMatch++}`;
+		const allowed = new Set<number>();
+		for (const p of players) allowed.add(p.UserId);
+		openMatch(key, queue, players.size(), allowed);
+		for (const p of players) noteTo(p, { state: "start", queue, key });
+	},
+});
+
+// A reserved match server: players arrive from the matchmaker; their client joins this match room.
+const MATCH_KEY = "mm:here";
+function arrive(player: Player) {
+	const m = matchOf(player);
+	if (!m) return;
+	if (!matchRooms.has(MATCH_KEY)) openMatch(MATCH_KEY, m.queue, m.n);
+	player.SetAttribute("match", MATCH_KEY);
+	player.SetAttribute("matchQueue", m.queue);
+}
+if (onMatchServer()) {
+	Players.PlayerAdded.Connect(arrive);
+	for (const p of Players.GetPlayers()) arrive(p);
+}
 
 // ------------------------------------------------------------------ menu choices kept between visits
 // The favourite hero (home pedestal, profile picture, the hero you start with) and the touch attack mode,
@@ -223,6 +313,8 @@ function snapshot(room: Room, you: string): Snapshot {
 		map: s.map,
 		botHero: s.botHero,
 		botLevel: s.botLevel,
+		match: room.match?.queue ?? "",
+		arriving: room.match && !matchReadyOpen(room) ? room.match.expect - memberCount(room) : 0,
 		players,
 		enemies,
 		bullets,
@@ -236,6 +328,7 @@ function sendTo(room: Room, player: Player, id: string) {
 
 RunService.Heartbeat.Connect((dt) => {
 	for (const room of rooms) {
+		if (room.match) room.sim.holdStart = !matchReadyOpen(room);
 		room.acc = math.min(room.acc + dt, 0.25);
 		while (room.acc >= STEP) {
 			room.acc -= STEP;

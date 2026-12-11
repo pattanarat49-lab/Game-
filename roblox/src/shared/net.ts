@@ -19,6 +19,21 @@ export const MODES = [
 ] as const;
 export type ModeId = (typeof MODES)[number]["id"];
 
+/** Matchmaking queues shared by every server (FIND MATCH on the menu). size = players in a full match. */
+export const QUEUES = {
+	c1: { name: "CLASSIC 1v1", size: 2, team: 1 },
+	c3: { name: "CLASSIC 3v3", size: 6, team: 3 },
+} as const;
+export type QueueId = keyof typeof QUEUES;
+
+/** Server -> client ("mm"): how the search for a match is going. */
+export type MatchNote =
+	| { state: "idle" }
+	| { state: "searching"; queue: QueueId; since: number; live: boolean }
+	| { state: "found"; queue: QueueId }
+	| { state: "start"; queue: QueueId; key: string }
+	| { state: "error"; text: string };
+
 export interface JoinRequest {
 	mode: ModeId;
 	hero: string;
@@ -29,6 +44,8 @@ export interface JoinRequest {
 	solo?: boolean;
 	/** A room number: players who type the same one meet in the same room ("" = any open room). */
 	code?: string;
+	/** A matchmade game ("start" note's key): joins that match's room. */
+	match?: string;
 }
 
 // Player row in a snapshot (array, to keep snapshots small).
@@ -69,6 +86,9 @@ export interface Snapshot {
 	map: number;
 	botHero: string;
 	botLevel: number;
+	/** A matchmade Classic game: its queue ("" = not matchmade) and how many matched players are still on their way. */
+	match?: string;
+	arriving?: number;
 	players: Row[];
 	enemies: Row[];
 	bullets: Row[];

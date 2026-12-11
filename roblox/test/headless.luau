@@ -64,7 +64,9 @@ local services = {
 	RunService = { IsStudio = function() return false end, IsRunning = function() return false end, IsClient = function() return false end },
 	HttpService = { JSONEncode = function(_, v) return serde.encode("json", v) end, JSONDecode = function(_, s) return serde.decode("json", s) end },
 }
-local game = { GetService = function(_, n) return services[n] or error("service " .. n) end, IsLoaded = function() return true end }
+local game = { GetService = function(_, n) return services[n] or error("service " .. n) end, IsLoaded = function() return true end,
+	PlaceId = 0, JobId = "test-job", PrivateServerId = "", PrivateServerOwnerId = 0 }
+_G.__WAITING = {}
 
 local std = { ipairs = ipairs, pairs = pairs, next = next, select = select, type = type, typeof = typeof, tostring = tostring, tonumber = tonumber,
 	setmetatable = setmetatable, getmetatable = getmetatable, rawget = rawget, rawset = rawset, rawequal = rawequal, rawlen = rawlen,
@@ -77,7 +79,11 @@ local function fakeRequire(mod)
 	local src = mod._src
 	local env = setmetatable({ script = mod, game = game, require = fakeRequire, typeof = type,
 		warn = function(...) print("WARN", ...) end,
-		task = { spawn = function(f, ...) return coroutine.wrap(f)(...) end, defer = function(f, ...) return coroutine.wrap(f)(...) end, wait = function() return 0 end, delay = function() end },
+		task = { spawn = function(f, ...) return coroutine.wrap(f)(...) end, defer = function(f, ...) return coroutine.wrap(f)(...) end, wait = function(n)
+			-- task.wait(seconds) inside a spawned loop: park it until the test calls T.wake() (task.wait() runs on).
+			if n and n > 0 and coroutine.isyieldable() then table.insert(_G.__WAITING, coroutine.running()); return coroutine.yield() end
+			return 0
+		end, delay = function() end },
 	}, { __index = function(_, k)
 		local extra = rawget(_G, "__EXTRA")
 		if extra and extra[k] ~= nil then return extra[k] end
@@ -94,7 +100,16 @@ end
 local shared = ReplicatedStorage.Riftborn
 local TS = fakeRequire(ReplicatedStorage.rbxts_include.RuntimeLib)
 _G.__EXTRA = {}
-_G.__TEST = { scan = scan, R = robloxLib, serde = serde, TS = TS, shared = shared, require = fakeRequire, ROOT = ROOT, services = services, node = node, fs = fs,
+_G.__TEST = { game = game,
+	wake = function()
+		local list = _G.__WAITING
+		_G.__WAITING = {}
+		for _, co in list do
+			local ok, err = coroutine.resume(co, 0)
+			if not ok then error(err) end
+		end
+	end,
+	scan = scan, R = robloxLib, serde = serde, TS = TS, shared = shared, require = fakeRequire, ROOT = ROOT, services = services, node = node, fs = fs,
 	load = function(path)
 		local m = node(path, nil, nil, "ModuleScript")
 		m._file = path

@@ -5,11 +5,12 @@ import { Players, ReplicatedStorage, RunService, StarterGui, TweenService, UserI
 import { heroOf, WORLD_H, WORLD_W } from "shared/gen/game";
 import { areaOf } from "shared/gen/game";
 import { BLOCK, ClassicMap, MAP_H, MAP_Y } from "shared/gen/maps";
-import { FLAG, JoinRequest, P, REMOTE, Snapshot } from "shared/net";
+import { FLAG, JoinRequest, MatchNote, P, QUEUES, QueueId, REMOTE, Snapshot } from "shared/net";
 import { Controls } from "./controls";
 import { Predictor } from "./predict";
 import { S } from "./sprites";
 import { Home, PlayStage } from "./ui/home";
+import { border, box, corner, cssButton, hex, label } from "./ui/kit";
 import { gameSize, Hud } from "./ui/hud";
 import { Lobby, LobbyMode } from "./ui/lobby";
 import { toWorld, WorldView } from "./world";
@@ -57,6 +58,10 @@ const home = new Home(playerGui, {
 		sendPrefs();
 	},
 	play: (stage, solo, code) => play(stage, solo, code),
+	findMatch: (queue) => {
+		search.show({ state: "searching", queue, since: os.time(), live: true });
+		send("queue", queue);
+	},
 });
 player.GetAttributeChangedSignal("fav").Connect(() => home.refresh());
 player.GetAttributeChangedSignal("attack").Connect(() => (controls.attackMode = menu.attack()));
@@ -73,8 +78,9 @@ lobbyGui.Parent = playerGui;
 let lobby: Lobby | undefined;
 const LOBBY_STAGES = new Set<string>(["pvp", "pve", "classic", "royale"]);
 
-function play(stage: PlayStage, solo: boolean, code: string) {
-	const req: JoinRequest = { mode: stage, hero: menu.fav(), botHero: "", botLevel: 2, solo, code };
+function play(stage: PlayStage, solo: boolean, code: string, match?: { key: string; queue: QueueId }) {
+	const req: JoinRequest = { mode: stage, hero: menu.fav(), botHero: "", botLevel: 2, solo, code, match: match?.key };
+	search.show({ state: "idle" });
 	lobby?.destroy();
 	lobby = LOBBY_STAGES.has(stage)
 		? new Lobby(lobbyGui, {
@@ -84,7 +90,7 @@ function play(stage: PlayStage, solo: boolean, code: string) {
 				botLevel: (level) => send("bot", { level }),
 				team: (team) => send("team", team),
 				map: (map) => send("map", map),
-			}, stage as LobbyMode, lobbyGui)
+			}, stage as LobbyMode, lobbyGui, match ? QUEUES[match.queue].team : 3)
 		: undefined;
 	world?.destroy();
 	world = new WorldView();
@@ -115,6 +121,12 @@ function leave() {
 }
 
 remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
+	if (kind === "mm") {
+		const note = data as MatchNote;
+		if (note.state === "start") play("classic", false, "", { key: note.key, queue: note.queue });
+		else search.show(note);
+		return;
+	}
 	if (kind !== "snap" || !playing || !world) return;
 	const snap = data as Snapshot;
 	last = snap;
@@ -126,6 +138,88 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 	const picking = lobby?.update(snap) ?? false;
 	if (controls.gui) controls.gui.Enabled = !picking;
 });
+
+// ------------------------------------------------------------------ matchmaking
+
+/** The FIND MATCH panel over the menu: searching (time waited, CANCEL), match found, or a problem. */
+class SearchPanel {
+	private gui = new Instance("ScreenGui");
+	private panel: Frame;
+	private title: TextLabel;
+	private info: TextLabel;
+	private cancelBtn: TextButton;
+	private note: MatchNote = { state: "idle" };
+	private hideAt = 0;
+
+	constructor(parent: Instance) {
+		this.gui.Name = "RiftbornSearch";
+		this.gui.ResetOnSpawn = false;
+		this.gui.IgnoreGuiInset = true;
+		this.gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling;
+		this.gui.DisplayOrder = 8;
+		this.gui.Parent = parent;
+		this.panel = box(this.gui, {
+			Size: UDim2.fromOffset(360, 136),
+			AnchorPoint: new Vector2(0.5, 0),
+			Position: new UDim2(0.5, 0, 0, 70),
+			BackgroundTransparency: 0.05,
+			BackgroundColor3: hex("#241a30"),
+			Visible: false,
+		});
+		border(this.panel, "#c9932e", 4);
+		corner(this.panel, 10);
+		this.title = label(this.panel, "", 12, "#ff9a3a", { Size: new UDim2(1, -24, 0, 22), Position: UDim2.fromOffset(12, 14) });
+		this.info = label(this.panel, "", 8, "#c8cce0", { Size: new UDim2(1, -24, 0, 40), Position: UDim2.fromOffset(12, 42), LineHeight: 1.4 });
+		this.info.TextWrapped = true;
+		this.cancelBtn = cssButton(this.panel, "CANCEL", { size: UDim2.fromOffset(140, 32), font: 10, bg: "#c82a3a", border: "#7a1a24", radius: 6 });
+		const holder = this.cancelBtn.Parent as Frame;
+		holder.AnchorPoint = new Vector2(0.5, 1);
+		holder.Position = new UDim2(0.5, 0, 1, -14);
+		this.cancelBtn.Activated.Connect(() => {
+			send("unqueue");
+			this.show({ state: "idle" });
+		});
+		RunService.Heartbeat.Connect(() => this.tick());
+	}
+
+	show(note: MatchNote) {
+		this.note = note;
+		this.hideAt = note.state === "error" ? os.clock() + 4 : 0;
+		this.panel.Visible = note.state !== "idle" && note.state !== "start";
+		(this.cancelBtn.Parent as Frame).Visible = note.state === "searching";
+		this.tick();
+	}
+
+	private tick() {
+		const n = this.note;
+		if (!this.panel.Visible) return;
+		if (this.hideAt > 0 && os.clock() > this.hideAt) {
+			this.show({ state: "idle" });
+			return;
+		}
+		if (n.state === "searching") {
+			const t = math.max(0, os.time() - n.since);
+			this.title.Text = `FINDING ${QUEUES[n.queue].name}`;
+			const clock = `${math.floor(t / 60)}:${"%02d".format(t % 60)}`;
+			this.info.Text = `Waiting ${clock}. Looking for players on every server.${n.queue === "c3" ? " Bots fill empty slots after 0:30." : ""}`;
+		} else if (n.state === "found") {
+			this.title.Text = "MATCH FOUND!";
+			this.info.Text = `Joining ${QUEUES[n.queue].name}...`;
+		} else if (n.state === "error") {
+			this.title.Text = "MATCHMAKING";
+			this.info.Text = n.text;
+		}
+	}
+}
+const search = new SearchPanel(playerGui);
+
+// A match server (the matchmaker sent us here): straight into the match's PLAYER SELECT.
+function joinArrivedMatch() {
+	const key = player.GetAttribute("match");
+	const queue = player.GetAttribute("matchQueue") as QueueId | undefined;
+	if (typeIs(key, "string") && queue !== undefined && QUEUES[queue] !== undefined && !playing) play("classic", false, "", { key, queue });
+}
+player.GetAttributeChangedSignal("match").Connect(joinArrivedMatch);
 
 // ------------------------------------------------------------------ effects
 
@@ -284,3 +378,4 @@ RunService.RenderStepped.Connect((dt) => {
 });
 
 home.show(true);
+joinArrivedMatch();

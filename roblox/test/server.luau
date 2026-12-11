@@ -26,8 +26,19 @@ _G.__EXTRA.Instance = {
 }
 S.Players = { PlayerRemoving = signal(), PlayerAdded = signal(), GetPlayers = function() return {} end }
 S.DataStoreService = { GetDataStore = function() error("no data stores in a test") end }
+local now = 1000000
+_G.__EXTRA.os = setmetatable({ time = function() return now end }, { __index = os })
+S.TeleportService = { TeleportInitFailed = signal(), TeleportAsync = function() error("no teleports in a test") end }
+S.MemoryStoreService = { GetSortedMap = function() error("no memory stores in a test (not published)") end }
+S.HttpService = { GenerateGUID = function() return "guid" end }
 S.RunService = { Heartbeat = signal(), IsStudio = function() return false end, IsRunning = function() return false end, IsClient = function() return false end }
 
+S.ServerScriptService = T.node("ServerScriptService", nil, nil, "Folder")
+do
+	local f = T.node("Riftborn", T.ROOT .. "out/server", S.ServerScriptService, "Folder")
+	S.ServerScriptService._kids.Riftborn = f
+	T.scan(f, T.ROOT .. "out/server")
+end
 T.load("out/server/main.server.luau")
 assert(remote, "no RemoteEvent")
 
@@ -102,6 +113,54 @@ remote.OnServerEvent:Fire(bob, "ready", true)
 tick(6)
 local sr = lastSnap(bob)
 print("royale:", sr.phase, "#players", #sr.players)
+-- Matchmaking (one server, as in Studio): Classic 1v1 puts both in one room, one hero a side, no bots
+local function lastNote(p) local l = sent[p] or {}; for i = #l, 1, -1 do if l[i].kind == "mm" then return l[i].data end end end
+local carol = player(3, "Carol")
+remote.OnServerEvent:Fire(alice, "queue", "c1")
+assert(lastNote(alice).state == "searching", "no searching note")
+T.wake()
+assert(lastNote(alice).state == "searching", "1v1 started with one player")
+remote.OnServerEvent:Fire(carol, "queue", "c3")
+remote.OnServerEvent:Fire(bob, "queue", "c1")
+T.wake()
+local na, nb = lastNote(alice), lastNote(bob)
+assert(na.state == "start" and nb.state == "start" and na.key == nb.key and na.queue == "c1", "1v1 match not made")
+assert(lastNote(carol).state == "searching", "carol (3v3) should still wait")
+remote.OnServerEvent:Fire(carol, "join", { mode = "classic", hero = "ace", match = na.key })
+tick(0.2)
+assert(lastSnap(carol).stage ~= "classic" or lastSnap(carol).match ~= "c1", "a stranger got into the 1v1")
+remote.OnServerEvent:Fire(alice, "join", { mode = "classic", hero = "gojo", match = na.key })
+tick(0.2)
+assert(lastSnap(alice).arriving == 1, "should wait for bob to arrive")
+remote.OnServerEvent:Fire(alice, "ready", true)
+tick(1)
+assert(lastSnap(alice).phase == "select", "1v1 started before bob arrived")
+remote.OnServerEvent:Fire(bob, "join", { mode = "classic", hero = "ace", match = nb.key })
+remote.OnServerEvent:Fire(bob, "team", 1)
+remote.OnServerEvent:Fire(bob, "ready", true)
+tick(6)
+sa = lastSnap(alice)
+local ra, rb = row(sa, "u1"), row(sa, "u2")
+print("1v1 match:", sa.phase, "#players", #sa.players, "teams", ra[11], rb[11], "match", sa.match)
+assert(sa.stage == "classic" and sa.match == "c1" and humans(sa) == 2 and #sa.players == 2, "1v1 should be two heroes, no bots")
+assert(ra[11] ~= rb[11], "1v1 players on the same side")
+assert(sa.phase ~= "select", "1v1 did not start")
+
+-- Classic 3v3: alone in Studio it starts after 30 s with bots; cancel works
+remote.OnServerEvent:Fire(carol, "unqueue")
+assert(lastNote(carol).state == "idle", "cancel not confirmed")
+remote.OnServerEvent:Fire(carol, "queue", "c3")
+now += 10; T.wake()
+assert(lastNote(carol).state == "searching", "3v3 started too early")
+now += 25; T.wake()
+local nc = lastNote(carol)
+assert(nc.state == "start" and nc.queue == "c3", "3v3 did not start after the wait")
+remote.OnServerEvent:Fire(carol, "join", { mode = "classic", hero = "ace", match = nc.key })
+remote.OnServerEvent:Fire(carol, "ready", true)
+tick(6)
+local s3 = lastSnap(carol)
+print("3v3 match:", s3.phase, "#players", #s3.players)
+assert(#s3.players == 6, "3v3 should fill to 6 with bots")
 remote.OnServerEvent:Fire(alice, "leave")
 S.Players.PlayerRemoving:Fire(bob)
 tick(1)

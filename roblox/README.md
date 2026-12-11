@@ -55,7 +55,20 @@ Using the ready-made place file `Riftborn.rbxlx`:
    experience, fill in **Questionnaire** (maturity), and set it **Public** when you want
    others to play.
 
-## Build it yourself
+## Matchmaking (Classic 1v1 / Classic 3v3)
+
+START GAME has two FIND MATCH cards. Players who press one, on any server of the game, are
+matched automatically (src/server/matchmaking.ts): a queue in MemoryStoreService shared by all
+servers, then everyone in a match is teleported to a reserved server made for it
+(TeleportOptions.ReservedServerId), where the match opens on PLAYER SELECT. 1v1 needs 2 players.
+3v3 needs 6, or starts after 30 s with whoever is waiting (at least 2) and bots in the empty slots.
+If everyone matched is on the same server already, the match starts there with no teleport.
+
+This only works in the **published** game: memory stores and teleports are off in Studio. In
+Studio the queue covers that one server (try it with Test > Clients and Servers, 2 players; a
+lone tester's 3v3 also starts after 30 s with bots). Nothing has to be switched on: published
+servers always have memory stores and teleports to their own game.
+
 
 Needs Node 20+ and [Rojo 7](https://github.com/rojo-rbx/rojo/releases).
 
@@ -76,6 +89,7 @@ With [Lune](https://github.com/lune-org/lune/releases) 0.8:
 lune run test/headless.luau fuzz          # every hero plays 25 s of random input in each mode
 lune run test/headless.luau fuzz pvp v    # one mode, one line per hero
 lune run test/headless.luau server        # the Roblox server script with fake services
+lune run test/headless.luau mm            # matchmaking across three fake servers (published-game path)
 lune run test/headless.luau client        # menu + every mode rendered with fake instances
 lune run test/headless.luau client fx     # ...then every hero attacks and casts in a Bot Duel
 npx tsx test/crosscheck.ts duel > js.txt  # the same games with the original TypeScript

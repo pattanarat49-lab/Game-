@@ -968,7 +968,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
   setTeam(id: string, team: number) {
     const p = this.state.players.get(id);
     if (!this.classic || this.royale || !p || p.owner || this.state.phase !== "select" || (team !== 1 && team !== 2) || p.team === team) return;
-    if (this.teamCounts()[team] >= CLASSIC_TEAM_SIZE) return;
+    if (this.teamCounts()[team] >= this.classicTeamSize) return;
     p.team = team;
     p.ready = false;
   }
@@ -1036,6 +1036,10 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
 
   /** Heroes each signed-in player may pick (set by the server; empty = every hero). */
   private owned = new Map<string, string[]>();
+  /** Heroes a side in Classic (3v3; the Roblox matchmaker also runs 1v1 games on the Classic maps). */
+  classicTeamSize = CLASSIC_TEAM_SIZE;
+  /** While true, everyone READY on the select screen does not start the match yet (the Roblox matchmaker waits for its players). */
+  holdStart = false;
   private draftState?: Draft;
 
   setOwned(id: string, heroes: string[]) {
@@ -1055,7 +1059,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       const n = this.teamCounts();
       let k = 0;
       for (const team of [1, 2]) {
-        for (let i = n[team]; i < CLASSIC_TEAM_SIZE; i++) {
+        for (let i = n[team]; i < this.classicTeamSize; i++) {
           const bot = this.addBot(HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], `bot${++k}`, s.botLevel);
           bot.team = team;
         }
@@ -1318,7 +1322,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       const n = this.teamCounts();
       let k = 0;
       for (const team of [1, 2]) {
-        for (let i = n[team]; i < CLASSIC_TEAM_SIZE; i++) {
+        for (let i = n[team]; i < this.classicTeamSize; i++) {
           const hero = HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
           const bot = this.addBot(hero, `bot${++k}`, s.botLevel);
           bot.team = team;
@@ -2421,7 +2425,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
         const sides = this.teamCounts();
         const enough = this.classic ? fighters >= 2 && sides[1] > 0 && sides[2] > 0 : fighters === 2;
         if (enough && ready === fighters) this.startDraft();
-      } else if (fighters >= (s.stage === "pve" || this.classic ? 1 : 2) && ready === fighters) this.beginMatch();
+      } else if (!this.holdStart && fighters >= (s.stage === "pve" || this.classic ? 1 : 2) && ready === fighters) this.beginMatch();
     } else if (s.phase === "draft") {
       this.updateDraft(dt);
     } else if (s.phase === "intermission") {
