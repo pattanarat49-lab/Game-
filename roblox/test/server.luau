@@ -161,6 +161,30 @@ tick(6)
 local s3 = lastSnap(carol)
 print("3v3 match:", s3.phase, "#players", #s3.players)
 assert(#s3.players == 6, "3v3 should fill to 6 with bots")
+-- Open World: walk to the cave portal, press READY, and land in an Ancient Ruins room
+remote.OnServerEvent:Fire(alice, "join", { mode = "world", hero = "superman" })
+tick(1)
+local sw = lastSnap(alice)
+assert(sw.stage == "world", "no world snapshot")
+-- (the way from the spawn, found once with a grid search on the shared map)
+for _, wp in { { 1039.5, 787.5 }, { 1039.5, 577.5 }, { 1060.5, 577.5 }, { 1060.5, 264.6 } } do
+	for _ = 1, 400 do
+		local r = row(lastSnap(alice), "u1")
+		local dx, dy = wp[1] - r[3], wp[2] - r[4]
+		if math.abs(dx) < 4 and math.abs(dy) < 4 then break end
+		remote.OnServerEvent:Fire(alice, "input", { right = dx > 2, left = dx < -2, down = dy > 2, up = dy < -2, aim = 0 })
+		tick(1 / 30)
+	end
+end
+local r = row(lastSnap(alice), "u1")
+print("world: walked to", math.floor(r[3]), math.floor(r[4]))
+remote.OnServerEvent:Fire(alice, "ready", true)
+tick(5)
+local gotGoto = false
+for _, m in sent[alice] do if m.kind == "goto" and m.data.stage == "dungeon" then gotGoto = true end end
+local sd = lastSnap(alice)
+print("portal: goto dungeon", gotGoto, "now in", sd.stage)
+assert(gotGoto and sd.stage == "dungeon", "portal did not take alice to the dungeon")
 remote.OnServerEvent:Fire(alice, "leave")
 S.Players.PlayerRemoving:Fire(bob)
 tick(1)

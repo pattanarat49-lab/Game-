@@ -16,6 +16,8 @@ export const MODES = [
 	{ id: "abyss", name: "Sunken Temple", blurb: "Boss fight: Cthulhu. Solo or with others.", online: true },
 	{ id: "heaven", name: "Celestial Sanctum", blurb: "Boss fight: the God Knight. Solo or with others.", online: true },
 	{ id: "glitch", name: "The Rift", blurb: "Boss fight: The Glitch. Solo or with others.", online: true },
+	{ id: "dungeon", name: "Ancient Ruins", blurb: "Boss fight: the Ancient Knight. Solo or with others.", online: true },
+	{ id: "world", name: "Open World", blurb: "Walk the valley with everyone on the server; the cave portal leads to the Ancient Ruins.", online: true },
 ] as const;
 export type ModeId = (typeof MODES)[number]["id"];
 

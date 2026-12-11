@@ -13,6 +13,7 @@ import { Home, PlayStage } from "./ui/home";
 import { border, box, corner, cssButton, hex, label } from "./ui/kit";
 import { gameSize, Hud } from "./ui/hud";
 import { Lobby, LobbyMode } from "./ui/lobby";
+import { PortalPanel } from "./ui/portal";
 import { toWorld, WorldView } from "./world";
 
 const player = Players.LocalPlayer;
@@ -34,6 +35,7 @@ let clockOffset: number | undefined;
 
 const controls = new Controls(playerGui);
 const hud = new Hud(playerGui, () => leave());
+const portal = new PortalPanel(playerGui, (r) => send("ready", r));
 if (controls.gui) controls.gui.Enabled = false;
 
 // The favourite hero and the attack mode: kept by the server between visits (player attributes),
@@ -78,7 +80,7 @@ lobbyGui.Parent = playerGui;
 let lobby: Lobby | undefined;
 const LOBBY_STAGES = new Set<string>(["pvp", "pve", "classic", "royale"]);
 
-function play(stage: PlayStage, solo: boolean, code: string, match?: { key: string; queue: QueueId }) {
+function play(stage: PlayStage, solo: boolean, code: string, match?: { key: string; queue: QueueId }, sendJoin = true) {
 	const req: JoinRequest = { mode: stage, hero: menu.fav(), botHero: "", botLevel: 2, solo, code, match: match?.key };
 	search.show({ state: "idle" });
 	lobby?.destroy();
@@ -102,7 +104,7 @@ function play(stage: PlayStage, solo: boolean, code: string, match?: { key: stri
 	home.show(false);
 	hud.show(true);
 	if (controls.gui) controls.gui.Enabled = true;
-	send("join", req);
+	if (sendJoin) send("join", req);
 }
 
 function leave() {
@@ -112,6 +114,7 @@ function leave() {
 	world = undefined;
 	last = undefined;
 	hud.show(false);
+	portal.update(undefined);
 	lobby?.destroy();
 	lobby = undefined;
 	if (controls.gui) controls.gui.Enabled = false;
@@ -127,6 +130,13 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 		else search.show(note);
 		return;
 	}
+	// A portal moved us: home, or (the server already put us there) into another stage's room.
+	if (kind === "goto" && typeIs(data, "table")) {
+		const stage = (data as { stage?: unknown }).stage;
+		if (stage === "home") leave();
+		else if (typeIs(stage, "string")) play(stage as PlayStage, false, "", undefined, false);
+		return;
+	}
 	if (kind !== "snap" || !playing || !world) return;
 	const snap = data as Snapshot;
 	last = snap;
@@ -135,6 +145,7 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 	else clockOffset += (o - clockOffset) * 0.05;
 	world.apply(snap);
 	hud.update(snap);
+	portal.update(snap);
 	const picking = lobby?.update(snap) ?? false;
 	if (controls.gui) controls.gui.Enabled = !picking;
 });
@@ -295,7 +306,7 @@ RunService.RenderStepped.Connect((dt) => {
 	// Camera: straight down on our hero, seeing as much of the stage as the web game does
 	// (zoom 2, Classic / Royale 1.4, boss halls 1.05), kept inside the stage.
 	const stage = last?.stage ?? "";
-	const open = stage === "abyss" || stage === "heaven" || stage === "glitch";
+	const open = stage === "abyss" || stage === "heaven" || stage === "glitch" || stage === "dungeon" || stage === "world";
 	// The web draws a canvas of gameSize() (600 tall on PC, 440 on touch, 1000-1300 wide) and zooms the camera in it.
 	// (The web uses 2, Classic / Royale 1.4, boss halls 1.05; on Roblox the user wanted every mode closer, all the same.)
 	const zoom = 2.3;
@@ -309,7 +320,7 @@ RunService.RenderStepped.Connect((dt) => {
 	if (stage === "classic") [by0, by1] = [MAP_Y - 64, MAP_Y + MAP_H + 64];
 	else if (stage === "royale" || open) {
 		const m = areaOf(stage) as ClassicMap;
-		if (typeIs(m, "table")) [bx0, by0, bx1, by1] = [-60, -60, m.cols * BLOCK + 60, m.rows * BLOCK + 60];
+		if (typeIs(m, "table")) [bx0, by0, bx1, by1] = [m.ox - 60, m.oy - 60, m.ox + m.cols * BLOCK + 60, m.oy + m.rows * BLOCK + 60];
 	}
 	const clampAxis = (v: number, lo: number, hi: number, half: number) => (hi - lo <= half * 2 ? (lo + hi) / 2 : math.clamp(v, lo + half, hi - half));
 	f = new Vector2(clampAxis(f.X, bx0, bx1, viewW / 2), clampAxis(f.Y, by0, by1, viewH / 2));

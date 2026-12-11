@@ -8,6 +8,8 @@ import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, 
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot } from "shared/net";
 import { buildGround, hasGround } from "./ground";
+import { buildArenaMap, buildDungeonMap, buildOpenWorld } from "./maps3d";
+import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
 import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
@@ -193,7 +195,15 @@ export class WorldView {
 		this.arena.ClearAllChildren();
 		this.storm = undefined;
 		const ground = groundOf(snap.stage, snap.map);
-		if (ground !== undefined && hasGround(ground)) buildGround(ground, this.arena);
+		const st = snap.stage;
+		// (Part-built maps can take a few frames: built in their own thread, which may pause between batches.)
+		const into = new Instance("Folder");
+		into.Name = "Map";
+		into.Parent = this.arena;
+		if (st === "world") task.spawn(() => buildOpenWorld(into, area as OpenMap));
+		else if (st === "dungeon" || st === "abyss" || st === "heaven" || st === "glitch") task.spawn(() => buildDungeonMap(into, area as DungeonMap));
+		else if (st === "classic" || st === "royale") task.spawn(() => buildArenaMap(into, area as ClassicMap));
+		else if (ground !== undefined && hasGround(ground)) buildGround(ground, this.arena);
 		else if (typeIs(area, "table")) this.buildMap(area as ClassicMap);
 		else if (area === true) this.buildRing();
 		else this.buildField();

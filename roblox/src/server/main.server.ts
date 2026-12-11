@@ -14,7 +14,7 @@ remote.Name = REMOTE;
 remote.Parent = ReplicatedStorage;
 
 /** Players per room for the modes several people share. */
-const ROOM_SIZE: Partial<Record<ModeId, number>> = { pvp: 2, pve: 4, classic: 6, royale: 8, abyss: 4, heaven: 4, glitch: 4 };
+const ROOM_SIZE: Partial<Record<ModeId, number>> = { pvp: 2, pve: 4, classic: 6, royale: 8, abyss: 4, heaven: 4, glitch: 4, dungeon: 4, world: 20 };
 const STEP = 1 / 30;
 /** Modes whose players pick heroes on the PLAYER SELECT screen (late joiners too). */
 const LOBBY_MODES = new Set<ModeId>(["pvp", "pve", "classic", "royale"]);
@@ -336,7 +336,29 @@ RunService.Heartbeat.Connect((dt) => {
 			const [ok, err] = pcall(() => room.sim.update(STEP));
 			if (!ok) warn(`Riftborn: room ${room.key} (${room.mode}) tick failed: ${err}`); // one bad tick must not stop the room
 		}
-		room.sim.warps.clear(); // portals to other stages (Open World) are not used on Roblox
+		// Portals: the Open World's cave takes everyone ready at it into a new Ancient Ruins room together;
+		// a dungeon's way out goes home.
+		if (room.sim.warps.size() > 0) {
+			const warps = [...room.sim.warps];
+			room.sim.warps.clear();
+			for (const w of warps)
+				for (const wid of w.ids) {
+					let who: Player | undefined;
+					room.members.forEach((mid, pl) => {
+						if (mid === wid) who = pl;
+					});
+					if (!who) continue;
+					const target = who;
+					if (w.stage === "home" || !MODES.some((m) => m.id === w.stage)) {
+						leave(target);
+						remote.FireClient(target, "goto", { stage: "home" });
+					} else {
+						const hero = room.state.players.get(wid)?.hero ?? randomHero();
+						remote.FireClient(target, "goto", { stage: w.stage });
+						task.defer(() => join(target, { mode: w.stage as ModeId, hero, code: w.code }));
+					}
+				}
+		}
 		room.sendAcc += dt;
 		if (room.sendAcc >= 1 / SNAPSHOT_HZ) {
 			room.sendAcc = 0;

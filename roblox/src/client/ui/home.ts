@@ -10,7 +10,7 @@ import { ASSETS } from "./assets";
 import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
 
-export type PlayStage = "pvp" | "pve" | "classic" | "royale" | "abyss" | "heaven" | "glitch";
+export type PlayStage = "pvp" | "pve" | "classic" | "royale" | "abyss" | "heaven" | "glitch" | "dungeon" | "world";
 
 export interface HomeActions {
 	name: () => string;
@@ -69,7 +69,7 @@ export class Home {
 		this.mastery(this.stage);
 
 		// The three buttons are painted on the picture: clear hit boxes over them, with a glow on hover.
-		this.hit(this.stage, 455, 635, 240, 125, () => this.showNote("The Open World is not on Roblox yet. Try a DUNGEON from START GAME."));
+		this.hit(this.stage, 455, 635, 240, 125, () => this.act.play("world", false, ""));
 		this.hit(this.stage, 710, 600, 425, 155, () => this.showModes());
 		this.hit(this.stage, 1155, 635, 250, 125, () => this.showCharacters());
 
@@ -313,6 +313,7 @@ export class Home {
 		}
 		const room = { value: "" };
 		const modes: { title: string; tag: string; text: string; solo?: PlayStage; online?: PlayStage }[] = [
+			{ title: "OPEN WORLD", tag: "WALK · CHAT · DUEL", text: "A valley under the cliffs: a village square, a river and waterfall, a lake and a sheep pasture. The cave in the cliff leads down to the dungeon.", solo: "world", online: "world" },
 			{ title: "PvP ARENA", tag: "1 VS 1 · ONLINE", text: "Fight another player in the boxing ring. First to 3 knockouts wins.", online: "pvp" },
 			{ title: "TRAINING", tag: "UP TO 4 PLAYERS VS BOT", text: "Team up with friends against one strong bot. Pick its hero and difficulty.", solo: "pve", online: "pve" },
 			{ title: "CLASSIC 3v3", tag: "RED VS BLUE", text: "3 heroes a side on maps with walls, tall grass and water. Bots fill empty slots. 3 lives each.", solo: "classic", online: "classic" },
@@ -365,7 +366,7 @@ export class Home {
 		const { el, close } = this.screen("DUNGEON");
 		const grid = this.cardGrid(el, 1, 232);
 		const rooms: { title: string; tag: string; text: string; go?: PlayStage; locked?: string }[] = [
-			{ title: "ANCIENT RUINS", tag: "BOSS · ANCIENT KNIGHT", text: "Rooms and corridors full of monsters that wake when they see you. The Ancient Knight waits at the end.", locked: "Not on Roblox yet. The other three rooms are open." },
+			{ title: "ANCIENT RUINS", tag: "BOSS · ANCIENT KNIGHT", text: "Rooms and corridors full of monsters that wake when they see you. The Ancient Knight waits at the end.", go: "dungeon" },
 			{ title: "SUNKEN TEMPLE", tag: "BOSS · CTHULHU", text: "A drowned temple deep under the sea, where Cthulhu sleeps.", go: "abyss" },
 			{ title: "CELESTIAL SANCTUM", tag: "BOSS · GOD KNIGHT", text: "A hall above the clouds, guarded by the God Knight.", go: "heaven" },
 			{ title: "THE RIFT", tag: "BOSS · THE GLITCH", text: "Where the world breaks apart. Something is waiting inside.", go: "glitch" },
