@@ -196,6 +196,22 @@ function collect() {
 	});
 }
 
+/** Tell everyone still searching how many are in their queue now. */
+function tellWaiting(counts: Map<QueueId, number>) {
+	tickets.forEach((t, p) => {
+		if (t.going) return;
+		host?.notify(p, { state: "searching", queue: t.queue, since: t.since, live: LIVE, waiting: counts.get(t.queue) });
+	});
+}
+
+function localCounts() {
+	const counts = new Map<QueueId, number>();
+	tickets.forEach((t) => {
+		if (!t.going) counts.set(t.queue, (counts.get(t.queue) ?? 0) + 1);
+	});
+	return counts;
+}
+
 function refresh() {
 	const now = os.time();
 	tickets.forEach((t, p) => {
@@ -219,6 +235,7 @@ export function startMatchmaking(h: MatchHost) {
 			task.wait(TICK);
 			if (!LIVE) {
 				matchHere();
+				tellWaiting(localCounts());
 				continue;
 			}
 			const queues = new Set<QueueId>();
@@ -230,6 +247,12 @@ export function startMatchmaking(h: MatchHost) {
 			pcall(refresh);
 			for (const q of queues) pcall(() => matchQueue(q));
 			pcall(collect);
+			const counts = localCounts();
+			for (const q of queues) {
+				const [ok, n] = pcall(() => queueMap(q).GetSizeAsync());
+				if (ok && typeIs(n, "number")) counts.set(q, math.max(n, counts.get(q) ?? 0));
+			}
+			tellWaiting(counts);
 		}
 	});
 }

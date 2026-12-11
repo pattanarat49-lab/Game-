@@ -10,7 +10,7 @@ import { Controls } from "./controls";
 import { Predictor } from "./predict";
 import { S } from "./sprites";
 import { Home, PlayStage } from "./ui/home";
-import { border, box, corner, cssButton, hex, label } from "./ui/kit";
+import { border, box, corner, cssButton, hex, label, make } from "./ui/kit";
 import { gameSize, Hud } from "./ui/hud";
 import { Lobby, LobbyMode } from "./ui/lobby";
 import { PortalPanel } from "./ui/portal";
@@ -152,11 +152,14 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 
 // ------------------------------------------------------------------ matchmaking
 
-/** The FIND MATCH panel over the menu: searching (time waited, CANCEL), match found, or a problem. */
+/** The FIND MATCH screen over the menu: a big clock of the time waited, players in the queue, CANCEL;
+ * then MATCH FOUND, or a problem. */
 class SearchPanel {
 	private gui = new Instance("ScreenGui");
-	private panel: Frame;
+	private dim: Frame;
 	private title: TextLabel;
+	private clock: TextLabel;
+	private count: TextLabel;
 	private info: TextLabel;
 	private cancelBtn: TextButton;
 	private note: MatchNote = { state: "idle" };
@@ -167,25 +170,29 @@ class SearchPanel {
 		this.gui.ResetOnSpawn = false;
 		this.gui.IgnoreGuiInset = true;
 		this.gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling;
-		this.gui.DisplayOrder = 8;
+		this.gui.DisplayOrder = 30; // over the home screen (10) and its mode lists
 		this.gui.Parent = parent;
-		this.panel = box(this.gui, {
-			Size: UDim2.fromOffset(360, 136),
-			AnchorPoint: new Vector2(0.5, 0),
-			Position: new UDim2(0.5, 0, 0, 70),
-			BackgroundTransparency: 0.05,
+		// The whole screen dims, so it is plain that the game is searching.
+		this.dim = box(this.gui, { Size: UDim2.fromScale(1, 1), BackgroundTransparency: 0.35, BackgroundColor3: hex("#05040a"), Visible: false, Active: true });
+		const panel = box(this.dim, {
+			Size: UDim2.fromOffset(440, 250),
+			AnchorPoint: new Vector2(0.5, 0.5),
+			Position: UDim2.fromScale(0.5, 0.5),
+			BackgroundTransparency: 0,
 			BackgroundColor3: hex("#241a30"),
-			Visible: false,
 		});
-		border(this.panel, "#c9932e", 4);
-		corner(this.panel, 10);
-		this.title = label(this.panel, "", 12, "#ff9a3a", { Size: new UDim2(1, -24, 0, 22), Position: UDim2.fromOffset(12, 14) });
-		this.info = label(this.panel, "", 8, "#c8cce0", { Size: new UDim2(1, -24, 0, 40), Position: UDim2.fromOffset(12, 42), LineHeight: 1.4 });
+		make("UISizeConstraint", { MaxSize: new Vector2(440, 250) }, panel);
+		border(panel, "#c9932e", 4);
+		corner(panel, 12);
+		this.title = label(panel, "", 13, "#ff9a3a", { Size: new UDim2(1, -24, 0, 26), Position: UDim2.fromOffset(12, 16) });
+		this.clock = label(panel, "0:00", 28, "#ffffff", { Size: new UDim2(1, -24, 0, 56), Position: UDim2.fromOffset(12, 50) });
+		this.count = label(panel, "", 10, "#8ad8ff", { Size: new UDim2(1, -24, 0, 20), Position: UDim2.fromOffset(12, 112) });
+		this.info = label(panel, "", 7, "#c8cce0", { Size: new UDim2(1, -24, 0, 34), Position: UDim2.fromOffset(12, 138), LineHeight: 1.4 });
 		this.info.TextWrapped = true;
-		this.cancelBtn = cssButton(this.panel, "CANCEL", { size: UDim2.fromOffset(140, 32), font: 10, bg: "#c82a3a", border: "#7a1a24", radius: 6 });
+		this.cancelBtn = cssButton(panel, "CANCEL", { size: UDim2.fromOffset(160, 36), font: 11, bg: "#c82a3a", border: "#7a1a24", radius: 6 });
 		const holder = this.cancelBtn.Parent as Frame;
 		holder.AnchorPoint = new Vector2(0.5, 1);
-		holder.Position = new UDim2(0.5, 0, 1, -14);
+		holder.Position = new UDim2(0.5, 0, 1, -16);
 		this.cancelBtn.Activated.Connect(() => {
 			send("unqueue");
 			this.show({ state: "idle" });
@@ -194,30 +201,41 @@ class SearchPanel {
 	}
 
 	show(note: MatchNote) {
+		// A count update keeps the time from when this search began.
+		if (note.state === "searching" && this.note.state === "searching" && this.note.queue === note.queue) {
+			note = { ...note, since: math.min(note.since, this.note.since), waiting: note.waiting ?? this.note.waiting };
+		}
 		this.note = note;
 		this.hideAt = note.state === "error" ? os.clock() + 4 : 0;
-		this.panel.Visible = note.state !== "idle" && note.state !== "start";
+		this.dim.Visible = note.state !== "idle" && note.state !== "start";
 		(this.cancelBtn.Parent as Frame).Visible = note.state === "searching";
 		this.tick();
 	}
 
 	private tick() {
 		const n = this.note;
-		if (!this.panel.Visible) return;
+		if (!this.dim.Visible) return;
 		if (this.hideAt > 0 && os.clock() > this.hideAt) {
 			this.show({ state: "idle" });
 			return;
 		}
+		const dots = string.rep(".", math.floor(os.clock() * 2) % 4);
 		if (n.state === "searching") {
 			const t = math.max(0, os.time() - n.since);
-			this.title.Text = `FINDING ${QUEUES[n.queue].name}`;
-			const clock = `${math.floor(t / 60)}:${"%02d".format(t % 60)}`;
-			this.info.Text = `Waiting ${clock}. Looking for players on every server.${n.queue === "c3" ? " Bots fill empty slots after 0:30." : ""}`;
+			this.title.Text = `FINDING ${QUEUES[n.queue].name}${dots}`;
+			this.clock.Text = `${math.floor(t / 60)}:${"%02d".format(t % 60)}`;
+			const size = QUEUES[n.queue].size;
+			this.count.Text = n.waiting !== undefined ? `PLAYERS IN QUEUE: ${n.waiting} / ${size}` : `PLAYERS NEEDED: ${size}`;
+			this.info.Text = `Looking for players on every server.${n.queue === "c3" ? " After 0:30 the match starts with bots in empty slots." : ""}`;
 		} else if (n.state === "found") {
 			this.title.Text = "MATCH FOUND!";
-			this.info.Text = `Joining ${QUEUES[n.queue].name}...`;
+			this.clock.Text = "GO!";
+			this.count.Text = "";
+			this.info.Text = `Joining ${QUEUES[n.queue].name}${dots}`;
 		} else if (n.state === "error") {
 			this.title.Text = "MATCHMAKING";
+			this.clock.Text = "";
+			this.count.Text = "";
 			this.info.Text = n.text;
 		}
 	}

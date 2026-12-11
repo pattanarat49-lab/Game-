@@ -31,7 +31,7 @@ export type QueueId = keyof typeof QUEUES;
 /** Server -> client ("mm"): how the search for a match is going. */
 export type MatchNote =
 	| { state: "idle" }
-	| { state: "searching"; queue: QueueId; since: number; live: boolean }
+	| { state: "searching"; queue: QueueId; since: number; live: boolean; /** Players in this queue now (all servers), when known. */ waiting?: number }
 	| { state: "found"; queue: QueueId }
 	| { state: "start"; queue: QueueId; key: string }
 	| { state: "error"; text: string };

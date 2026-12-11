@@ -28,6 +28,7 @@ S.MemoryStoreService = {
 			SetAsync = function(_, k, v, _, sortKey) m[k] = { value = copy(v), sortKey = sortKey }; return true end,
 			GetAsync = function(_, k) local e = m[k]; if e then return copy(e.value), e.sortKey end return nil end,
 			RemoveAsync = function(_, k) m[k] = nil end,
+			GetSizeAsync = function() local n = 0; for _ in m do n += 1 end; return n end,
 			UpdateAsync = function(_, k, fn)
 				local new, sortKey = fn(m[k] and copy(m[k].value), m[k] and m[k].sortKey)
 				if new ~= nil then m[k] = { value = copy(new), sortKey = sortKey } end
@@ -117,6 +118,7 @@ local alice, bob = join(A, "alice"), join(B, "bob")
 queue(A, alice, "c1")
 stepAll({ A, B, C })
 assert(#teleports == 0, "1v1 with one player")
+assert(A.notes[alice.UserId].state == "searching" and A.notes[alice.UserId].waiting == 1, "no queue count")
 queue(B, bob, "c1")
 stepAll({ A, B, C })
 stepAll({ A, B, C })
