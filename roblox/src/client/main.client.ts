@@ -9,7 +9,9 @@ import { FLAG, JoinRequest, P, REMOTE, Snapshot } from "shared/net";
 import { Controls } from "./controls";
 import { Predictor } from "./predict";
 import { S } from "./sprites";
-import { Hud, Menu } from "./ui";
+import { Home, PlayStage } from "./ui/home";
+import { Hud } from "./ui/hud";
+import { Lobby, LobbyMode } from "./ui/lobby";
 import { toWorld, WorldView } from "./world";
 
 const player = Players.LocalPlayer;
@@ -30,11 +32,60 @@ const INTERP_DELAY = 0.1;
 let clockOffset: number | undefined;
 
 const controls = new Controls(playerGui);
-const hud = new Hud(playerGui, () => leave(), send);
-const menu = new Menu(playerGui, (req) => play(req));
+const hud = new Hud(playerGui, () => leave());
 if (controls.gui) controls.gui.Enabled = false;
 
-function play(req: JoinRequest) {
+// The favourite hero and the attack mode: kept by the server between visits (player attributes),
+// changed here at once.
+const saved: { fav?: string; attack?: "default" | "advance" } = {};
+const sendPrefs = () => send("prefs", { fav: menu.fav(), attack: menu.attack() });
+const menu = {
+	fav: () => saved.fav ?? ((player.GetAttribute("fav") as string | undefined) ?? "superman"),
+	attack: () => saved.attack ?? ((player.GetAttribute("attack") as "default" | "advance" | undefined) ?? "default"),
+};
+const home = new Home(playerGui, {
+	name: () => player.DisplayName,
+	fav: menu.fav,
+	setFav: (id) => {
+		saved.fav = id;
+		sendPrefs();
+	},
+	attackMode: menu.attack,
+	setAttackMode: (m) => {
+		saved.attack = m;
+		controls.attackMode = m;
+		sendPrefs();
+	},
+	play: (stage, solo, code) => play(stage, solo, code),
+});
+player.GetAttributeChangedSignal("fav").Connect(() => home.refresh());
+player.GetAttributeChangedSignal("attack").Connect(() => (controls.attackMode = menu.attack()));
+controls.attackMode = menu.attack();
+
+// PLAYER SELECT (pvp / pve / classic / royale), over the game while the room picks heroes.
+const lobbyGui = new Instance("ScreenGui");
+lobbyGui.Name = "RiftbornLobby";
+lobbyGui.ResetOnSpawn = false;
+lobbyGui.IgnoreGuiInset = true;
+lobbyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling;
+lobbyGui.DisplayOrder = 6;
+lobbyGui.Parent = playerGui;
+let lobby: Lobby | undefined;
+const LOBBY_STAGES = new Set<string>(["pvp", "pve", "classic", "royale"]);
+
+function play(stage: PlayStage, solo: boolean, code: string) {
+	const req: JoinRequest = { mode: stage, hero: menu.fav(), botHero: "", botLevel: 2, solo, code };
+	lobby?.destroy();
+	lobby = LOBBY_STAGES.has(stage)
+		? new Lobby(lobbyGui, {
+				pick: (hero) => send("pick", hero),
+				setReady: (r) => send("ready", r),
+				botHero: (hero) => send("bot", { hero }),
+				botLevel: (level) => send("bot", { level }),
+				team: (team) => send("team", team),
+				map: (map) => send("map", map),
+			}, stage as LobbyMode, lobbyGui)
+		: undefined;
 	world?.destroy();
 	world = new WorldView();
 	world.onHurt = (x, y, amount, mine) => popNumber(x, y, amount, mine);
@@ -42,7 +93,7 @@ function play(req: JoinRequest) {
 	clockOffset = undefined;
 	predictor.reset();
 	playing = true;
-	menu.show(false);
+	home.show(false);
 	hud.show(true);
 	if (controls.gui) controls.gui.Enabled = true;
 	send("join", req);
@@ -55,8 +106,10 @@ function leave() {
 	world = undefined;
 	last = undefined;
 	hud.show(false);
+	lobby?.destroy();
+	lobby = undefined;
 	if (controls.gui) controls.gui.Enabled = false;
-	menu.show(true);
+	home.show(true);
 	const cam = Workspace.CurrentCamera;
 	if (cam) cam.CameraType = Enum.CameraType.Scriptable;
 }
@@ -70,6 +123,8 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 	else clockOffset += (o - clockOffset) * 0.05;
 	world.apply(snap);
 	hud.update(snap);
+	const picking = lobby?.update(snap) ?? false;
+	if (controls.gui) controls.gui.Enabled = !picking;
 });
 
 // ------------------------------------------------------------------ effects
@@ -224,4 +279,4 @@ RunService.RenderStepped.Connect((dt) => {
 	}
 });
 
-menu.show(true);
+home.show(true);

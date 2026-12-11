@@ -20,6 +20,8 @@ export class Controls {
 	private stick = Vector2.zero;
 	aim = 0;
 	gui?: ScreenGui;
+	/** SETTING > ATTACK BUTTON: DEFAULT aims for you, ADVANCE makes the attack button an aim stick. */
+	attackMode: "default" | "advance" = "default";
 	/** Set by the game each frame: our hero and the nearest foe (for touch auto-aim). */
 	me?: { x: number; y: number; hero: string; skillCd: number; skill2Cd: number; dead: boolean };
 	nearestFoe?: Vector2;

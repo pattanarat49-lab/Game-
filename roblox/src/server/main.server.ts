@@ -2,7 +2,7 @@
 // the web server) in "rooms", one per match, and sends each player a snapshot of their
 // room ~20 times a second. Players' controls come in through the same RemoteEvent.
 
-import { Players, ReplicatedStorage, RunService } from "@rbxts/services";
+import { DataStoreService, Players, ReplicatedStorage, RunService } from "@rbxts/services";
 import { HERO_IDS, StageId } from "shared/gen/game";
 import { MODES, ModeId, JoinRequest, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
 import { HostState, newSim } from "shared/simHost";
@@ -15,10 +15,14 @@ remote.Parent = ReplicatedStorage;
 /** Players per room for the modes several people share. */
 const ROOM_SIZE: Partial<Record<ModeId, number>> = { pvp: 2, pve: 4, classic: 6, royale: 8, abyss: 4, heaven: 4, glitch: 4 };
 const STEP = 1 / 30;
+/** Modes whose players pick heroes on the PLAYER SELECT screen (late joiners too). */
+const LOBBY_MODES = new Set<ModeId>(["pvp", "pve", "classic", "royale"]);
 
 interface Room {
 	key: number;
 	mode: ModeId;
+	/** "" = open to anyone; a room number; or "solo:<n>" for a room of one's own. */
+	code: string;
 	sim: RiftSim<SimPlayer, SimEnemy, SimBullet, SimZone>;
 	state: HostState;
 	members: Map<Player, string>;
@@ -36,24 +40,25 @@ const idOf = (player: Player) => `u${player.UserId}`;
 const randomHero = () => HERO_IDS[math.random(0, HERO_IDS.size() - 1)];
 const validHero = (h: unknown) => (typeIs(h, "string") && (HERO_IDS as readonly string[]).includes(h) ? h : randomHero());
 
-function openRoom(mode: ModeId): Room {
+function openRoom(mode: ModeId, code: string): Room {
 	const { sim, state } = newSim(mode as StageId);
-	const room: Room = { key: nextRoom++, mode, sim, state, members: new Map(), acc: 0, sendAcc: 0, clock: 0 };
+	const room: Room = { key: nextRoom++, mode, code, sim, state, members: new Map(), acc: 0, sendAcc: 0, clock: 0 };
 	rooms.add(room);
 	return room;
 }
 
-function findRoom(mode: ModeId): Room {
+function findRoom(mode: ModeId, solo: boolean, code: string): Room {
+	if (solo) return openRoom(mode, `solo:${nextRoom}`);
 	const size = ROOM_SIZE[mode];
 	if (size !== undefined) {
 		for (const r of rooms) {
-			if (r.mode !== mode) continue;
+			if (r.mode !== mode || r.code !== code) continue;
 			let n = 0;
 			r.members.forEach(() => n++);
 			if (n < size) return r;
 		}
 	}
-	return openRoom(mode);
+	return openRoom(mode, code);
 }
 
 function leave(player: Player) {
@@ -72,7 +77,8 @@ function join(player: Player, req: JoinRequest) {
 	leave(player);
 	const mode = MODES.find((m) => m.id === req.mode)?.id ?? "duel";
 	const hero = validHero(req.hero);
-	const room = findRoom(mode);
+	const code = typeIs(req.code, "string") ? req.code.upper().gsub("[^%w]", "")[0].sub(1, 8) : "";
+	const room = findRoom(mode, req.solo === true, code);
 	const id = idOf(player);
 	room.members.set(player, id);
 	roomOf.set(player, room);
@@ -81,11 +87,10 @@ function join(player: Player, req: JoinRequest) {
 	const botHero = typeIs(req.botHero, "string") && req.botHero !== "" ? validHero(req.botHero) : randomHero();
 	if (mode === "duel") room.sim.addBot(botHero, "bot", level);
 	if (mode === "pve" || mode === "classic" || mode === "royale") room.sim.setBot(botHero, level);
-	// Modes with a player select screen: lock in the hero picked on the Roblox menu right away.
-	if (room.state.phase === "select") {
-		room.sim.pickHero(id, hero);
-		room.sim.setReady(id, true);
-	} else if (p.late) room.sim.setReady(id, true);
+	// Modes with a player select screen start there with the favourite hero picked (the lobby does the rest);
+	// rooms without one (the boss rooms) start right away.
+	if (room.state.phase === "select") room.sim.pickHero(id, hero);
+	else if (p.late && !LOBBY_MODES.has(mode)) room.sim.setReady(id, true);
 	sendTo(room, player, id);
 }
 
@@ -130,6 +135,48 @@ remote.OnServerEvent.Connect((player, kind, data) => {
 
 Players.PlayerRemoving.Connect(leave);
 
+// ------------------------------------------------------------------ menu choices kept between visits
+// The favourite hero (home pedestal, profile picture, the hero you start with) and the touch attack mode,
+// as the web game keeps them on the account. Read into player attributes, which the client sees.
+
+const PREF_KEYS = { fav: "string", attack: "string" } as const;
+const prefStore = (() => {
+	const [ok, store] = pcall(() => DataStoreService.GetDataStore("RiftbornPrefs"));
+	return ok ? store : undefined; // (no data stores in a place that was never published)
+})();
+const prefKey = (player: Player) => `u${player.UserId}`;
+
+function loadPrefs(player: Player) {
+	if (prefStore) {
+		const [ok, data] = pcall(() => prefStore.GetAsync(prefKey(player))[0]);
+		if (ok && typeIs(data, "table")) {
+			const d = data as Record<string, unknown>;
+			if (typeIs(d.fav, "string") && (HERO_IDS as readonly string[]).includes(d.fav)) player.SetAttribute("fav", d.fav);
+			if (d.attack === "default" || d.attack === "advance") player.SetAttribute("attack", d.attack);
+		}
+	}
+	player.SetAttribute("prefsLoaded", true);
+}
+Players.PlayerAdded.Connect((player) => task.spawn(loadPrefs, player));
+for (const player of Players.GetPlayers()) task.spawn(loadPrefs, player);
+
+const saving = new Set<Player>();
+remote.OnServerEvent.Connect((player, kind, data) => {
+	if (kind !== "prefs" || !typeIs(data, "table")) return;
+	const d = data as Record<string, unknown>;
+	if (typeIs(d.fav, "string") && (HERO_IDS as readonly string[]).includes(d.fav)) player.SetAttribute("fav", d.fav);
+	if (d.attack === "default" || d.attack === "advance") player.SetAttribute("attack", d.attack);
+	if (!prefStore || saving.has(player)) return;
+	// One write at a time, a few seconds apart (data store limits), with the newest choices.
+	saving.add(player);
+	task.delay(3, () => {
+		saving.delete(player);
+		const out: Record<string, unknown> = {};
+		for (const [k] of pairs(PREF_KEYS)) out[k] = player.GetAttribute(k);
+		pcall(() => prefStore.SetAsync(prefKey(player), out, [player.UserId]));
+	});
+});
+
 // ------------------------------------------------------------------ snapshots
 
 function playerRow(id: string, p: SimPlayer): Row {
@@ -145,7 +192,7 @@ function playerRow(id: string, p: SimPlayer): Row {
 		id, p.hero, p.x, p.y, p.aim, p.hp, p.maxHp, flags, p.name, p.owner, p.team, p.lives,
 		p.kos, p.falls, p.respawnIn, p.skillCooldown, p.skill2Cooldown, p.dashCooldown, p.attackSeq, p.skillSeq,
 		p.skill2Seq, p.stun, p.mode, p.buff, p.active2, p.shield, p.color, p.power,
-		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt, p.titan, p.domain, p.beam, p.silence, p.revive,
+		p.warp, p.big, p.slow, p.slowPct, p.root, p.kbSeq, p.kbx, p.kby, p.latch, p.taunt, p.titan, p.domain, p.beam, p.silence, p.revive, p.score,
 	];
 }
 

@@ -25,6 +25,10 @@ export interface JoinRequest {
 	/** Bot Duel / Training: the bot's hero ("" = random) and difficulty. */
 	botHero?: string;
 	botLevel?: number;
+	/** A room of your own (the web game's SOLO buttons). */
+	solo?: boolean;
+	/** A room number: players who type the same one meet in the same room ("" = any open room). */
+	code?: string;
 }
 
 // Player row in a snapshot (array, to keep snapshots small).
@@ -36,6 +40,8 @@ export const P = {
 	warp: 28, big: 29, slow: 30, slowPct: 31, root: 32, kbSeq: 33, kbx: 34, kby: 35, latch: 36, taunt: 37,
 	// For the web game's effect code (webfx.ts).
 	titan: 38, domain: 39, beam: 40, silence: 41, revive: 42,
+	// Rounds / KOs won (the web scoreboard's score).
+	score: 43,
 } as const;
 export const FLAG = { dead: 1, dashing: 2, ready: 4, vanish: 8, late: 16, barrier: 32, stand: 64 } as const;
 export const E = { id: 0, kind: 1, x: 2, y: 3, hp: 4, maxHp: 5, beamState: 6, beamAngle: 7, hitFlash: 8, stun: 9 } as const;
