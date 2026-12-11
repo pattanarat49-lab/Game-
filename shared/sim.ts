@@ -1366,13 +1366,16 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
   }
 
   /**
-   * A hero is hit anywhere on its body, not just at its feet: the hitbox is a column from the feet
-   * (x, y) up to head height, as wide as the hero. This is the spot on it closest to (x, y).
+   * A hero is hit anywhere on its body, not at its shadow: the hitbox is a capsule (radius pr)
+   * from the soles up to the head, so it ends at the feet instead of reaching down over the
+   * shadow on the ground. This is the spot on its middle line closest to (x, y).
    */
   private bodyPoint(v: P, x: number, y: number): { x: number; y: number } {
     const at = this.seen(v);
-    const top = at.y - BODY_HEIGHT * (v.big > 0 ? BIG_SCALE : 1);
-    return { x: at.x, y: Math.max(top, Math.min(at.y, y)) };
+    const k = v.big > 0 ? BIG_SCALE : 1;
+    const top = at.y - BODY_HEIGHT * k;
+    const bottom = at.y - PLAYER_RADIUS * k; // the capsule's round end touches the soles
+    return { x: at.x, y: Math.max(top, Math.min(bottom, y)) };
   }
 
   /**
@@ -1401,9 +1404,11 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
 
   /** Does a shape test (taking a spot) touch the hero anywhere from feet to head? */
   private onBody(v: P, test: (x: number, y: number) => boolean): boolean {
-    const h = BODY_HEIGHT * (v.big > 0 ? BIG_SCALE : 1);
+    const big = v.big > 0 ? BIG_SCALE : 1;
+    const low = PLAYER_RADIUS * big; // as bodyPoint: from just above the soles, not the shadow
+    const h = BODY_HEIGHT * big - low;
     const at = this.seen(v);
-    for (let k = 0; k <= 2; k++) if (test(at.x, at.y - (h * k) / 2)) return true;
+    for (let k = 0; k <= 2; k++) if (test(at.x, at.y - low - (h * k) / 2)) return true;
     return false;
   }
 
