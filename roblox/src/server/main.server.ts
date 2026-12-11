@@ -99,7 +99,7 @@ const memberCount = (room: Room) => {
 
 /** A matchmade Classic room (Classic 1v1 = one hero a side, 3v3 = three). */
 function openMatch(key: string, queue: QueueId, expect: number, allowed?: Set<number>): Room {
-	const room = openRoom("classic", key);
+	const room = openRoom(QUEUES[queue].stage, key);
 	room.sim.classicTeamSize = QUEUES[queue].team;
 	room.match = { queue, expect, allowed };
 	room.sim.holdStart = true;
@@ -128,7 +128,7 @@ function join(player: Player, req: JoinRequest) {
 		const r = matchRooms.get(req.match);
 		if (!r || (r.match?.allowed && !r.match.allowed.has(player.UserId))) return;
 		room = r;
-		mode = "classic";
+		mode = r.mode;
 	}
 	room = room ?? findRoom(mode, req.solo === true, code);
 	const id = idOf(player);

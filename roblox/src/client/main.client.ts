@@ -126,7 +126,7 @@ function leave() {
 remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 	if (kind === "mm") {
 		const note = data as MatchNote;
-		if (note.state === "start") play("classic", false, "", { key: note.key, queue: note.queue });
+		if (note.state === "start") play(QUEUES[note.queue].stage, false, "", { key: note.key, queue: note.queue });
 		else search.show(note);
 		return;
 	}
@@ -246,7 +246,7 @@ const search = new SearchPanel(playerGui);
 function joinArrivedMatch() {
 	const key = player.GetAttribute("match");
 	const queue = player.GetAttribute("matchQueue") as QueueId | undefined;
-	if (typeIs(key, "string") && queue !== undefined && QUEUES[queue] !== undefined && !playing) play("classic", false, "", { key, queue });
+	if (typeIs(key, "string") && queue !== undefined && QUEUES[queue] !== undefined && !playing) play(QUEUES[queue].stage, false, "", { key, queue });
 }
 player.GetAttributeChangedSignal("match").Connect(joinArrivedMatch);
 

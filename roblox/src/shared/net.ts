@@ -23,8 +23,9 @@ export type ModeId = (typeof MODES)[number]["id"];
 
 /** Matchmaking queues shared by every server (FIND MATCH on the menu). size = players in a full match. */
 export const QUEUES = {
-	c1: { name: "CLASSIC 1v1", size: 2, team: 1 },
-	c3: { name: "CLASSIC 3v3", size: 6, team: 3 },
+	// 1v1 is fought in the boxing ring (the PvP Arena stage); 3v3 on the Classic maps.
+	c1: { name: "CLASSIC 1v1", size: 2, team: 1, stage: "pvp" },
+	c3: { name: "CLASSIC 3v3", size: 6, team: 3, stage: "classic" },
 } as const;
 export type QueueId = keyof typeof QUEUES;
 

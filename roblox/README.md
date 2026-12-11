@@ -60,7 +60,8 @@ Using the ready-made place file `Riftborn.rbxlx`:
 START GAME has two FIND MATCH cards. Players who press one, on any server of the game, are
 matched automatically (src/server/matchmaking.ts): a queue in MemoryStoreService shared by all
 servers, then everyone in a match is teleported to a reserved server made for it
-(TeleportOptions.ReservedServerId), where the match opens on PLAYER SELECT. 1v1 needs 2 players.
+(TeleportOptions.ReservedServerId), where the match opens on PLAYER SELECT. 1v1 needs 2 players
+and is fought in the boxing ring (PvP Arena stage, first to 3 KOs).
 3v3 needs 6, or starts after 30 s with whoever is waiting (at least 2) and bots in the empty slots.
 If everyone matched is on the same server already, the match starts there with no teleport.
 

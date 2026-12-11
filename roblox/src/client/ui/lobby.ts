@@ -420,7 +420,7 @@ export class Lobby {
 				this.tileLook(t, mine && theirs ? ["#c97aff", "#3a1a4a"] : mine ? ["#3ad8ff", "#10304a"] : theirs ? ["#ff3a4a", "#4a1018"] : undefined);
 				this.marks(t, [...(mine ? [["1P", "#3ad8ff", "#04202e", "tl"]] : []), ...(theirs ? [["2P", "#ff3a4a", "#2e040a", "tr"]] : [])] as [string, string, string, string][]);
 			}
-			this.notice.Text = snap.notice !== "" ? snap.notice : !foe ? "Waiting for another player in this server..." : ready && !foe.ready ? "Waiting for 2P to get ready..." : "";
+			this.notice.Text = snap.notice !== "" ? snap.notice : !foe ? (snap.match !== undefined && snap.match !== "" ? "Waiting for your matched rival to arrive..." : "Waiting for another player in this server...") : ready && !foe.ready ? "Waiting for 2P to get ready..." : "";
 		}
 		return true;
 	}
