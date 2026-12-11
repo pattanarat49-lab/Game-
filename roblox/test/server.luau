@@ -187,4 +187,39 @@ assert(gotGoto and sd.stage == "dungeon", "portal did not take alice to the dung
 remote.OnServerEvent:Fire(alice, "leave")
 S.Players.PlayerRemoving:Fire(bob)
 tick(1)
+-- Hero unlocks: a new player picks 3 of 10 starters, may only play those, wins earn spins, a spin unlocks one more.
+local carol = player(3, "Carol")
+S.Players.PlayerAdded:Fire(carol)
+tick(0.1)
+assert(carol:GetAttribute("unlocks") == true, "unlocks not loaded")
+assert(carol:GetAttribute("owned") == "", "a new player should own nothing yet")
+local offer = string.split(carol:GetAttribute("offer"), ",")
+assert(#offer == 10, "10 starters should be offered, got " .. #offer)
+remote.OnServerEvent:Fire(carol, "starters", { offer[1], offer[2], "notahero" })
+assert(carol:GetAttribute("owned") == "", "a bad starter pick was taken")
+remote.OnServerEvent:Fire(carol, "starters", { offer[1], offer[2], offer[3] })
+local owned = string.split(carol:GetAttribute("owned"), ",")
+assert(#owned == 3 and carol:GetAttribute("offer") == "", "starters not taken")
+remote.OnServerEvent:Fire(carol, "spin")
+local last = sent[carol][#sent[carol]]
+assert(last.kind == "spun" and last.data.error, "a spin with no spins should fail")
+-- A locked hero can't be played: joining with one gives the first owned hero.
+remote.OnServerEvent:Fire(carol, "join", { mode = "duel", hero = offer[5], botLevel = 0 })
+tick(1)
+assert(row(lastSnap(carol), "u3")[2] == offer[1], "played a locked hero")
+-- Studio test runs get spins to try: a spin unlocks a hero not owned yet.
+S.RunService.IsStudio = function() return true end
+local dave = player(4, "Dave")
+S.Players.PlayerAdded:Fire(dave)
+tick(0.1)
+local doffer = string.split(dave:GetAttribute("offer"), ",")
+remote.OnServerEvent:Fire(dave, "starters", { doffer[1], doffer[2], doffer[3] })
+local spins0 = dave:GetAttribute("spins")
+remote.OnServerEvent:Fire(dave, "spin")
+local got = sent[dave][#sent[dave]].data.hero
+assert(got and got ~= doffer[1] and got ~= doffer[2] and got ~= doffer[3], "spin gave nothing new")
+assert(dave:GetAttribute("spins") == spins0 - 1, "spin not spent")
+assert(#string.split(dave:GetAttribute("owned"), ",") == 4, "spun hero not owned")
+S.RunService.IsStudio = function() return false end
+print("unlocks: starters", carol:GetAttribute("owned"), "dave spun", got, "spins left", dave:GetAttribute("spins"))
 print("server test ok")

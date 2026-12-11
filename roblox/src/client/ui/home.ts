@@ -9,6 +9,7 @@ import { QueueId } from "shared/net";
 import { ASSETS } from "./assets";
 import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
+import { SpinActions, SpinScreen } from "./spin";
 
 export type PlayStage = "pvp" | "pve" | "classic" | "royale" | "abyss" | "heaven" | "glitch" | "dungeon" | "world";
 
@@ -22,6 +23,10 @@ export interface HomeActions {
 	findMatch: (queue: QueueId) => void;
 	attackMode: () => "default" | "advance";
 	setAttackMode: (m: "default" | "advance") => void;
+	/** Heroes not unlocked yet (grey on CHARACTERS and the select screen). */
+	locked: (id: string) => boolean;
+	/** The SPIN machine (spins come from wins). */
+	spin: SpinActions;
 }
 
 const W = 1850;
@@ -41,6 +46,8 @@ export class Home {
 	private heroName: TextLabel;
 	private note: TextLabel;
 	private shownFav = "";
+	private spinBadge: TextLabel;
+	private spinScreen?: SpinScreen;
 	private overlays = new Set<GuiObject>();
 
 	constructor(parent: Instance, private act: HomeActions) {
@@ -89,7 +96,7 @@ export class Home {
 		corner(this.note, 8);
 
 		// #hm-corner: the profile box, stuck to the screen's top-left corner (scaled with the picture).
-		this.corner = box(this.root, { Size: UDim2.fromOffset(470, 220), Name: "Corner", ZIndex: 3 });
+		this.corner = box(this.root, { Size: UDim2.fromOffset(470, 280), Name: "Corner", ZIndex: 3 });
 		this.cornerScale = make("UIScale", {}, this.corner);
 		const plate = box(this.corner, { Position: UDim2.fromOffset(146, 26), Size: UDim2.fromOffset(312, 84) });
 		frame9(plate, false, 18);
@@ -107,6 +114,26 @@ export class Home {
 		const star = '<font face="BuilderSans">✦</font>';
 		const tb = button(titles, `${star} TITLE ${star}`, 15, "#f0d9a8", { BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: 2, RichText: true });
 		tb.Activated.Connect(() => this.showTitles());
+		// SPIN, under TITLE: the hero slot machine; the red badge counts the spins left.
+		const spinBox = box(this.corner, { Position: UDim2.fromOffset(38, 204), Size: UDim2.fromOffset(146, 54) });
+		frame9(spinBox, false, 18);
+		const sp = button(spinBox, `${star} SPIN ${star}`, 15, "#ffe27a", { BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: 2, RichText: true });
+		sp.Activated.Connect(() => this.showSpin());
+		corner(spinBox, 10);
+		// A soft golden pulse so the button is noticed.
+		const pulse = border(spinBox, "#ffd23f", 3, 1);
+		TweenService.Create(pulse, new TweenInfo(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency: 0.35 }).Play();
+		this.spinBadge = label(spinBox, "0", 10, "#ffffff", {
+			AnchorPoint: new Vector2(0.5, 0.5),
+			Position: new UDim2(1, -6, 0, 6),
+			Size: UDim2.fromOffset(28, 28),
+			BackgroundTransparency: 0,
+			BackgroundColor3: hex("#e8343a"),
+			Visible: false,
+			ZIndex: 4,
+		});
+		make("UICorner", { CornerRadius: new UDim(0.5, 0) }, this.spinBadge);
+		border(this.spinBadge, "#ffffff", 2);
 
 		// SETTING (#hm-setting): top-right corner of the screen, outside the scaled picture.
 		const set = box(this.root, { AnchorPoint: new Vector2(1, 0), Position: new UDim2(1, -10, 0, 10), Size: UDim2.fromOffset(150, 44), ZIndex: 4 });
@@ -125,7 +152,25 @@ export class Home {
 	show(on: boolean) {
 		this.gui.Enabled = on;
 		if (on) this.refresh();
-		else for (const o of this.overlays) o.Destroy();
+		else {
+			for (const o of this.overlays) o.Destroy();
+			this.spinScreen?.close();
+		}
+	}
+
+	/** SPIN: the hero slot machine, over everything on the home screen. */
+	showSpin() {
+		this.spinScreen?.close();
+		this.spinScreen = new SpinScreen(this.gui, {
+			...this.act.spin,
+			equip: (id) => {
+				this.act.spin.equip(id);
+				this.refresh();
+			},
+		}, () => {
+			this.spinScreen = undefined;
+			this.refresh();
+		});
 	}
 
 	/** Cover the screen with the picture, centred, as long as the three buttons still fit (home.ts fit()). */
@@ -151,6 +196,9 @@ export class Home {
 	/** Name and favourite hero: redrawn whenever they may have changed. */
 	refresh() {
 		this.nameEl.Text = this.act.name();
+		const spins = this.act.spin.spins() ?? 0;
+		this.spinBadge.Text = spins > 99 ? "99+" : `${spins}`;
+		this.spinBadge.Visible = spins > 0;
 		const fav = this.act.fav();
 		if (fav !== this.shownFav) {
 			this.shownFav = fav;
@@ -386,7 +434,8 @@ export class Home {
 	showCharacters() {
 		const { el } = this.screen("CHARACTERS");
 		const width = math.min(1100, this.root.AbsoluteSize.X - 28);
-		label(el, `${HERO_IDS.size()} / ${HERO_IDS.size()} heroes unlocked · tap a hero to read about it and set your favourite`, 9, "#c8cce0", {
+		const unlocked = HERO_IDS.filter((h) => !this.act.locked(h)).size();
+		label(el, `${unlocked} / ${HERO_IDS.size()} heroes unlocked · tap a hero to read about it and set your favourite`, 9, "#c8cce0", {
 			Size: UDim2.fromOffset(width, 14),
 			LayoutOrder: 1,
 			ZIndex: 16,
@@ -423,7 +472,18 @@ export class Home {
 			const dot = box(b, { Position: UDim2.fromOffset(4 + 3, 4 + 3), Size: UDim2.fromOffset(8, 8), BackgroundTransparency: 0, BackgroundColor3: hex(cls.color), ZIndex: 18 });
 			corner(dot, 2);
 			const heart = label(b, "♥", 12, "#ff5a8a", { AnchorPoint: new Vector2(1, 0), Position: new UDim2(1, -5 - 3, 0, 2 + 3), Size: UDim2.fromOffset(12, 12), ZIndex: 18 });
+			const locked = this.act.locked(id);
+			if (locked) {
+				// .locked: greyed out, a padlock tag (the web game's locked heroes).
+				const shade = box(b, { Size: UDim2.fromScale(1, 1), BackgroundTransparency: 0.35, BackgroundColor3: hex("#05060c"), ZIndex: 19 });
+				corner(shade, 8);
+				label(shade, "LOCKED", 8, "#c8cce0", { AnchorPoint: new Vector2(0.5, 0.5), Position: UDim2.fromScale(0.5, 0.42), Size: new UDim2(1, -6, 0, 16), BackgroundTransparency: 0, BackgroundColor3: hex("#2a3458"), ZIndex: 20 });
+			}
 			b.Activated.Connect(() => {
+				if (locked) {
+					showHeroInfo(this.gui, id, { label: "LOCKED", note: "Win games to earn spins, then press SPIN on the home screen to unlock heroes." });
+					return;
+				}
 				const isFav = id === this.act.fav();
 				showHeroInfo(this.gui, id, {
 					label: isFav ? "♥ YOUR FAVOURITE" : "♥ SET AS FAVOURITE",

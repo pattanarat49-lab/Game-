@@ -13,6 +13,8 @@ export type LobbyMode = "pvp" | "pve" | "classic" | "royale";
 
 export interface LobbyActions {
 	pick: (hero: string) => void;
+	/** Heroes the player hasn't unlocked: greyed, can't be picked (the bot may still play them). */
+	locked?: (hero: string) => boolean;
 	setReady: (ready: boolean) => void;
 	botHero: (hero: string) => void;
 	botLevel: (level: number) => void;
@@ -199,6 +201,8 @@ export class Lobby {
 			p.AnchorPoint = new Vector2(0.5, 0.5);
 			p.Position = UDim2.fromScale(0.5, 0.5);
 			const marks = box(b, { Size: UDim2.fromScale(1, 1), ZIndex: 9 });
+			const locked = this.act.locked?.(id) === true;
+			if (locked) box(b, { Size: UDim2.fromScale(1, 1), BackgroundTransparency: 0.4, BackgroundColor3: hex("#05060c"), ZIndex: 9, Name: "Locked" });
 			b.MouseEnter.Connect(() => {
 				if (stroke.Transparency === 1) b.BackgroundColor3 = hex("#2a2440");
 			});
@@ -206,11 +210,12 @@ export class Lobby {
 				if (stroke.Transparency === 1) b.BackgroundColor3 = hex("#1a1622");
 			});
 			b.Activated.Connect(() => {
+				const forBot = this.botMode;
 				if (this.botMode) {
 					this.act.botHero(id);
 					this.botMode = false;
-				} else if (!this.me?.ready) this.act.pick(id);
-				showHeroInfo(this.gui, id);
+				} else if (!this.me?.ready && !locked) this.act.pick(id);
+				showHeroInfo(this.gui, id, locked && !forBot ? { label: "LOCKED", note: "Win games to earn spins, then press SPIN on the home screen to unlock heroes." } : undefined);
 			});
 			this.tiles.set(id, { b, stroke, marks, shown: "" });
 		});

@@ -16,6 +16,8 @@ import { Lobby, LobbyMode } from "./ui/lobby";
 import { PortalPanel } from "./ui/portal";
 import { toWorld, WorldView } from "./world";
 import { drawGuide } from "./webfx";
+import { unlocks } from "./unlocks";
+import { StarterPicker } from "./ui/starters";
 
 const player = Players.LocalPlayer;
 const playerGui = player.WaitForChild("PlayerGui") as PlayerGui;
@@ -24,6 +26,8 @@ pcall(() => StarterGui.SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false));
 pcall(() => StarterGui.SetCoreGuiEnabled(Enum.CoreGuiType.Health, false));
 
 const send = (kind: string, data?: unknown) => remote.FireServer(kind, data);
+/** SPIN: waiting for the server's "spun" answer. */
+let spinReply: ((hero: string | undefined, why?: string) => void) | undefined;
 
 let world: WorldView | undefined;
 let last: Snapshot | undefined;
@@ -44,7 +48,11 @@ if (controls.gui) controls.gui.Enabled = false;
 const saved: { fav?: string; attack?: "default" | "advance" } = {};
 const sendPrefs = () => send("prefs", { fav: menu.fav(), attack: menu.attack() });
 const menu = {
-	fav: () => saved.fav ?? ((player.GetAttribute("fav") as string | undefined) ?? "superman"),
+	fav: () => {
+		const fav = saved.fav ?? ((player.GetAttribute("fav") as string | undefined) ?? "superman");
+		// A locked favourite (a new player's default): the first unlocked hero instead.
+		return unlocks.locked(fav) ? unlocks.owned()[0] : fav;
+	},
 	attack: () => saved.attack ?? ((player.GetAttribute("attack") as "default" | "advance" | undefined) ?? "default"),
 };
 const home = new Home(playerGui, {
@@ -61,12 +69,51 @@ const home = new Home(playerGui, {
 		sendPrefs();
 	},
 	play: (stage, solo, code) => play(stage, solo, code),
+	locked: (id) => unlocks.locked(id),
+	spin: {
+		spins: () => unlocks.spins(),
+		pool: () => unlocks.pool(),
+		fav: () => menu.fav(),
+		equip: (id) => {
+			saved.fav = id;
+			sendPrefs();
+		},
+		blocked: () => (unlocks.spins() <= 0 ? "No spins left. Win a game to get one!" : undefined),
+		roll: (done) => {
+			spinReply = done;
+			send("spin");
+			// No answer (server busy or gone): give up after a while.
+			const mine = done;
+			task.delay(8, () => {
+				if (spinReply === mine) {
+					spinReply = undefined;
+					mine(undefined, "The spin timed out. Try again.");
+				}
+			});
+		},
+	},
 	findMatch: (queue) => {
 		search.show({ state: "searching", queue, since: os.time(), live: true });
 		send("queue", queue);
 	},
 });
 player.GetAttributeChangedSignal("fav").Connect(() => home.refresh());
+unlocks.changed(() => {
+	home.refresh();
+	checkStarters();
+});
+
+// A new player picks 3 starter heroes first (as on the web game, right after signing in).
+let starters: StarterPicker | undefined;
+function checkStarters() {
+	const need = unlocks.loaded() && unlocks.owned().size() === 0 && unlocks.offer().size() > 0;
+	if (need && !starters) starters = new StarterPicker(home.gui, unlocks.offer(), (picks) => send("starters", picks));
+	else if (!need && starters) {
+		starters.close();
+		starters = undefined;
+		home.refresh();
+	}
+}
 player.GetAttributeChangedSignal("attack").Connect(() => (controls.attackMode = menu.attack()));
 controls.attackMode = menu.attack();
 
@@ -88,6 +135,7 @@ function play(stage: PlayStage, solo: boolean, code: string, match?: { key: stri
 	lobby = LOBBY_STAGES.has(stage)
 		? new Lobby(lobbyGui, {
 				pick: (hero) => send("pick", hero),
+				locked: (hero) => unlocks.locked(hero),
 				setReady: (r) => send("ready", r),
 				botHero: (hero) => send("bot", { hero }),
 				botLevel: (level) => send("bot", { level }),
@@ -125,6 +173,13 @@ function leave() {
 }
 
 remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
+	if (kind === "spun") {
+		const r = data as { hero?: string; error?: string };
+		const done = spinReply;
+		spinReply = undefined;
+		done?.(r.hero, r.error);
+		return;
+	}
 	if (kind === "mm") {
 		const note = data as MatchNote;
 		if (note.state === "start") play(QUEUES[note.queue].stage, false, "", { key: note.key, queue: note.queue });
@@ -421,4 +476,5 @@ RunService.RenderStepped.Connect((dt) => {
 });
 
 home.show(true);
+checkStarters();
 joinArrivedMatch();

@@ -7,6 +7,7 @@ import { HERO_IDS, StageId } from "shared/gen/game";
 import { MODES, ModeId, JoinRequest, MatchNote, QUEUES, QueueId, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
 import { cancel as cancelQueue, enqueue, matchOf, onMatchServer, startMatchmaking } from "./matchmaking";
 import { HostState, newSim } from "shared/simHost";
+import { onUnlockMessage, owns, playable, reportWin } from "./unlocks";
 import type { RiftSim, SimBullet, SimEnemy, SimPlayer, SimZone } from "shared/gen/sim";
 
 const remote = new Instance("RemoteEvent");
@@ -33,6 +34,9 @@ interface Room {
 	clock: number;
 	/** A matchmade Classic game: who may join; the match does not start until everyone has arrived. */
 	match?: MatchRoom;
+	/** For wins (each earns a spin): the phase last tick, and whether this room's boss has fallen. */
+	lastPhase?: string;
+	bossDone?: boolean;
 }
 
 interface MatchRoom {
@@ -121,7 +125,7 @@ function join(player: Player, req: JoinRequest) {
 	leave(player);
 	cancelQueue(player, true);
 	let mode: ModeId = MODES.find((m) => m.id === req.mode)?.id ?? "duel";
-	const hero = validHero(req.hero);
+	const hero = playable(player, validHero(req.hero));
 	const code = typeIs(req.code, "string") ? req.code.upper().gsub("[^%w]", "")[0].sub(1, 8) : "";
 	let room: Room | undefined;
 	if (typeIs(req.match, "string")) {
@@ -147,6 +151,7 @@ function join(player: Player, req: JoinRequest) {
 }
 
 remote.OnServerEvent.Connect((player, kind, data) => {
+	if (onUnlockMessage(player, kind, data, (k, d) => remote.FireClient(player, k, d))) return;
 	if (kind === "join" && typeIs(data, "table")) return join(player, data as JoinRequest);
 	if (kind === "leave") {
 		leave(player);
@@ -185,7 +190,10 @@ remote.OnServerEvent.Connect((player, kind, data) => {
 			warp: n("warp", 0, 1e9),
 			t: n("t", 0, 1e12),
 		});
-	} else if (kind === "pick" && typeIs(data, "string")) room.sim.pickHero(id, validHero(data));
+	} else if (kind === "pick" && typeIs(data, "string")) {
+		const hero = validHero(data);
+		if (owns(player, hero)) room.sim.pickHero(id, hero);
+	}
 	else if (kind === "ready") room.sim.setReady(id, data === true);
 	else if (kind === "team" && typeIs(data, "number")) room.sim.setTeam(id, data);
 	else if (kind === "map" && typeIs(data, "number")) room.sim.setMap(data);
@@ -322,6 +330,27 @@ function snapshot(room: Room, you: string): Snapshot {
 	};
 }
 
+/** Who won a match that just ended, or beat a boss: each winner earns a spin (as on the web game). */
+const BOSS_STAGES = new Set<string>(["dungeon", "abyss", "heaven", "glitch"]);
+function checkWins(room: Room) {
+	const s = room.state;
+	const ended = s.phase === "victory" && room.lastPhase !== "victory";
+	room.lastPhase = s.phase;
+	if (ended && s.winner !== "NO" && s.winner !== "") {
+		room.members.forEach((id, player) => {
+			const p = s.players.get(id);
+			if (!p) return;
+			const won =
+				s.stage === "classic" ? s.winner === (p.team === 1 ? "RED" : "BLUE") : s.stage === "pve" ? s.winner === "TEAM" : s.winner === p.name;
+			if (won) reportWin(player);
+		});
+	}
+	if (BOSS_STAGES.has(s.stage) && !room.bossDone && s.notice.sub(1, 13) === "BOSS DEFEATED") {
+		room.bossDone = true;
+		room.members.forEach((_, player) => reportWin(player));
+	}
+}
+
 function sendTo(room: Room, player: Player, id: string) {
 	remote.FireClient(player, "snap", snapshot(room, id));
 }
@@ -336,6 +365,7 @@ RunService.Heartbeat.Connect((dt) => {
 			const [ok, err] = pcall(() => room.sim.update(STEP));
 			if (!ok) warn(`Riftborn: room ${room.key} (${room.mode}) tick failed: ${err}`); // one bad tick must not stop the room
 		}
+		checkWins(room);
 		// Portals: the Open World's cave takes everyone ready at it into a new Ancient Ruins room together;
 		// a dungeon's way out goes home.
 		if (room.sim.warps.size() > 0) {
