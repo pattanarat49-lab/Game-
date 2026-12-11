@@ -129,7 +129,7 @@ function placeStrand(sw: Strand, sway: number, out?: [BasePart[], CFrame[]]) {
  */
 export function swayGrass(time: number, dt: number, view: [number, number, number, number], heroes: Vector2[]) {
 	if (strands.size() === 0 || Workspace.GetAttribute("GrassSway") === false) return;
-	// Half the strands each frame (each one moves 30 times a second at 60 fps): half the cost.
+	// A third of the strands each frame (each one moves 20 times a second at 60 fps): a third of the cost.
 	swayFrame++;
 	if (strands[0].parts[0].Parent === undefined) {
 		strands = [];
@@ -138,9 +138,9 @@ export function swayGrass(time: number, dt: number, view: [number, number, numbe
 	const [vx, vy, vw, vh] = view;
 	const parts: BasePart[] = [];
 	const cfs: CFrame[] = [];
-	dt *= 2;
+	dt *= 3;
 	const ease = math.min(1, dt * 4);
-	for (let i = swayFrame % 2; i < strands.size(); i += 2) {
+	for (let i = swayFrame % 3; i < strands.size(); i += 3) {
 		const sw = strands[i];
 		if (sw.x < vx - 30 || sw.x > vx + vw + 30 || sw.y < vy - 30 || sw.y > vy + vh + 30) continue;
 		let want = 0;
@@ -316,24 +316,24 @@ function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number,
 			}
 			// back edge open: a fringe of tall strands sticking out past the top
 			if (!isBush(c, r - 1))
-				for (let i = 0; i < 5; i++)
-					strand(x0 + (i + 0.3 + rnd(i, 3) * 0.4) * (BLOCK / 5), y0 + BLOCK * 0.25, (rnd(i, 5) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.9, BLOCK * (0.7 + 0.35 * rnd(i, 11)), 2.2, FLOOR_Y + 0.235, 1);
+				for (let i = 0; i < 10; i++)
+					strand(x0 + (i + 0.3 + rnd(i, 3) * 0.4) * (BLOCK / 10), y0 + BLOCK * 0.25, (rnd(i, 5) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.9, BLOCK * (0.62 + 0.4 * rnd(i, 11)), 1.6, FLOOR_Y + 0.235, i % 2 === 0 ? 1 : 0.6);
 			// open sides: short strands fanning outwards
 			for (const [open, side, xe] of [
 				[!isBush(c - 1, r), -1, x0 + BLOCK * 0.12],
 				[!isBush(c + 1, r), 1, x0 + BLOCK * 0.88],
 			] as [boolean, number, number][])
 				if (open)
-					for (let i = 0; i < 2; i++)
-						strand(xe, y0 + (i + 0.5) * (BLOCK / 2), side * (0.7 + rnd(i, 13) * 0.4), side * 0.4, BLOCK * (0.38 + 0.15 * rnd(i, 3)), 1.8, FLOOR_Y + 0.235, 0.6);
+					for (let i = 0; i < 4; i++)
+						strand(xe, y0 + (i + 0.5) * (BLOCK / 4), side * (0.7 + rnd(i, 13) * 0.4), side * 0.4, BLOCK * (0.38 + 0.15 * rnd(i, 3)), 1.8, FLOOR_Y + 0.235, 0.6);
 			// the body: rows of strands, the front rows drawn over the ones behind
-			for (let row = 0; row < 3; row++) {
-				if (row === 2 && openFront) continue;
-				for (let i = 0; i < 4; i++) {
-					const k = row * 4 + i;
-					const bx = x0 + ((i + 0.3 + (row % 2) * 0.5 + rnd(k, 3) * 0.3) / 4.3) * BLOCK;
-					const by = y0 + (0.45 + row * 0.26) * BLOCK;
-					strand(bx, by, (rnd(k, 5) - 0.5) * 0.7, (rnd(k, 9) - 0.5) * 1.1, BLOCK * (0.42 + 0.22 * rnd(k, 11)), 2, FLOOR_Y + 0.24 + row * 0.008, (k + row) % 3 === 0 ? 1 : 0.55);
+			for (let row = 0; row < 4; row++) {
+				if (row === 3 && openFront) continue;
+				for (let i = 0; i < 6; i++) {
+					const k = row * 6 + i;
+					const bx = x0 + ((i + 0.3 + (row % 2) * 0.5 + rnd(k, 3) * 0.3) / 6.3) * BLOCK;
+					const by = y0 + (0.42 + row * 0.19) * BLOCK;
+					strand(bx, by, (rnd(k, 5) - 0.5) * 0.7, (rnd(k, 9) - 0.5) * 1.1, BLOCK * (0.4 + 0.24 * rnd(k, 11)), 1.6, FLOOR_Y + 0.24 + row * 0.008, (k + row) % 3 === 0 ? 1 : 0.55);
 				}
 			}
 		}
