@@ -290,7 +290,7 @@ export class Home {
 	/** START GAME: pick a mode (then heroes are picked on the select screen in the game). */
 	showModes() {
 		const { el, close } = this.screen("CHOOSE A MODE");
-		const grid = this.cardGrid(el, 1, 232);
+		const grid = this.cardGrid(el, 1, 270);
 		let n = 0;
 		{
 			const btns = this.card(grid, n++, "DUNGEON", "BOSS ROOMS", "Ancient Ruins, the Sunken Temple, the Celestial Sanctum and The Rift.");
