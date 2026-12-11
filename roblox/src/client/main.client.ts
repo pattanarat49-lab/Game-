@@ -1,7 +1,7 @@
 // Riftborn client for Roblox: menu -> join a mode -> draw the room's snapshots, send controls.
 // The game itself runs on the server (the shared RiftSim); this only shows it and reads input.
 
-import { Players, ReplicatedStorage, RunService, StarterGui, TweenService, Workspace } from "@rbxts/services";
+import { Players, ReplicatedStorage, RunService, StarterGui, TweenService, UserInputService, Workspace } from "@rbxts/services";
 import { heroOf, WORLD_H, WORLD_W } from "shared/gen/game";
 import { areaOf } from "shared/gen/game";
 import { BLOCK, ClassicMap, MAP_H, MAP_Y } from "shared/gen/maps";
@@ -10,7 +10,7 @@ import { Controls } from "./controls";
 import { Predictor } from "./predict";
 import { S } from "./sprites";
 import { Home, PlayStage } from "./ui/home";
-import { Hud } from "./ui/hud";
+import { gameSize, Hud } from "./ui/hud";
 import { Lobby, LobbyMode } from "./ui/lobby";
 import { toWorld, WorldView } from "./world";
 
@@ -199,11 +199,15 @@ RunService.RenderStepped.Connect((dt) => {
 	const renderT = os.clock() + (clockOffset ?? 0) - INTERP_DELAY;
 
 	// Camera: straight down on our hero, seeing as much of the stage as the web game does
-	// (zoom 2 on a 600 px tall screen = 300 world px; Classic / Royale zoom 1.4), kept inside the stage.
+	// (zoom 2, Classic / Royale 1.4, boss halls 1.05), kept inside the stage.
 	const stage = last?.stage ?? "";
-	const big = stage === "classic" || stage === "royale";
 	const open = stage === "abyss" || stage === "heaven" || stage === "glitch";
-	const viewH = big ? 600 / 1.4 : open ? 600 / 1.05 : 300;
+	// The web draws a canvas of gameSize() (600 tall on PC, 440 on touch, 1000-1300 wide) and zooms the camera in it.
+	// (The web zooms Classic / Royale out to 1.4; the user wanted them as close as the other modes on Roblox.)
+	const zoom = open ? 1.05 : 2;
+	const canvas = gameSize(cam.ViewportSize, UserInputService.TouchEnabled && !UserInputService.KeyboardEnabled);
+	const portrait = cam.ViewportSize.Y > cam.ViewportSize.X;
+	const viewH = (portrait ? canvas.X : canvas.Y) / zoom;
 	const aspect = cam.ViewportSize.X / math.max(1, cam.ViewportSize.Y);
 	const viewW = viewH * aspect;
 	let f = mine ?? (last && world.heroAt(last.you)) ?? world.focus;
