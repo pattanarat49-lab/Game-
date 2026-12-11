@@ -1,7 +1,7 @@
 // Stage maps built from parts (user request 2026-12-11: "cleaner, so you can clearly tell what is what,
 // but with depth, not stiff or too flat"). One calm floor colour with soft large checks, and every kind of
 // block in its own shape and colour: stone walls stand tall with a lit top edge and a dark front face,
-// crates are separate boxes with a lighter lid, fences are rails on posts, tall grass is soft round clumps,
+// crates are separate boxes with a lighter lid, fences are rails on posts, tall grass is a thick patch of blades,
 // water sits low with a pale shore line. Walls, crates, fences and trees cast real shadows.
 // The game's 2D world (x right, y down, in pixels) maps to studs as (x * S, height, y * S).
 
@@ -204,35 +204,53 @@ function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number,
 			}
 		}
 
-	// --- tall grass: a dark mat with tufts of pointed blades fanning out of it, so from above it
-	// reads as long grass (not balls) and plainly something you can walk into.
-	const bladeLight = mix(bush, Color3.fromRGB(235, 255, 190), 0.22);
-	const bladeMid = mix(bush, bushDark, 0.3);
+	// --- tall grass (user's reference 2026-12-11): one thick patch per clump (no tile seams), covered in
+	// thin blades pointing up the screen in light and shaded strokes, a dense row of tall blades along the
+	// back edge, short ones at the sides, a darker front side and a shadow on the ground under it.
+	// Everything stays under 0.3 studs high so heroes (lifted to at least 0.45) draw over it.
+	const isBush = (c: number, r: number) => t(c, r) === T_BUSH;
+	const light = mix(bush, Color3.fromRGB(255, 255, 255), 0.22);
+	const shade = mix(bush, bushDark, 0.55);
+	const front = mix(bushDark, Color3.fromRGB(0, 0, 0), 0.1);
+	runs(g, (c, r) => (isBush(c, r) ? 1 : undefined), (r, c0, len) => {
+		const [x, y] = runMid(g, r, c0, len);
+		part(parent, new Vector3(len * B, 0.2, B), at(x, y, FLOOR_Y + 0.12), bush);
+	});
+	/** One blade: a long thin wedge laid flat, base on (x, y), pointing along `a` (0 = up the screen), leaning left or right. */
+	const blade = (x: number, y: number, a: number, w: number, l: number, h: number, color: Color3, lean: number) => {
+		const cf = new CFrame(at(x, y, h)).mul(CFrame.Angles(0, -a, 0)).mul(new CFrame(0, 0, (-l * S) / 2)).mul(CFrame.Angles(0, 0, (lean * math.pi) / 2));
+		part(parent, new Vector3(0.04, w * S, l * S), at(x, y, h), color, { cf, wedge: true });
+	};
 	for (let r = 0; r < g.rows; r++)
 		for (let c = 0; c < g.cols; c++) {
-			if (t(c, r) !== T_BUSH) continue;
+			if (!isBush(c, r)) continue;
 			const x0 = g.ox + c * BLOCK;
 			const y0 = g.oy + r * BLOCK;
-			part(parent, new Vector3(B, 0.3, B), at(x0 + BLOCK / 2, y0 + BLOCK / 2, FLOOR_Y + 0.15), bushDark);
 			const seed = (c * 73 + r * 151) % 997;
-			const tufts: [number, number][] = [
-				[0.3, 0.32],
-				[0.72, 0.7],
-				[((seed % 5) + 3) / 10, ((seed % 3) + 6) / 10 - 0.3],
-			];
-			for (const [k, [tx, ty]] of ipairs(tufts)) {
-				const base = at(x0 + tx * BLOCK, y0 + ty * BLOCK, FLOOR_Y + 0.25);
-				const turn = ((seed * (k + 3)) % 360) * (math.pi / 180);
-				const n = 6;
-				for (let i = 0; i < n; i++) {
-					const a = turn + (i / n) * math.pi * 2 + (((seed + i * 7) % 5) - 2) * 0.12;
-					const len = B * (0.42 + (((seed + i * 11) % 4) * 0.06));
-					const tilt = math.rad(38 + ((seed + i * 13) % 4) * 8);
-					const w = B * (i % 2 === 0 ? 0.16 : 0.12);
-					// A wedge laid on its side: wide where it leaves the ground, a point at the end.
-					const cf = new CFrame(base).mul(CFrame.Angles(0, a, 0)).mul(CFrame.Angles(tilt, 0, 0)).mul(new CFrame(0, 0, -len / 2)).mul(CFrame.Angles(0, 0, math.pi / 2));
-					const col = i % 3 === 0 ? bladeLight : i % 3 === 1 ? bush : bladeMid;
-					part(parent, new Vector3(0.05, w, len), base, col, { cf, wedge: true });
+			const jit = (i: number, k: number) => (((seed + i * k) % 7) - 3) / 3; // -1..1
+			const lean = (i: number) => ((seed + i) % 2 === 0 ? 1 : -1);
+			const openFront = !isBush(c, r + 1);
+			if (openFront) {
+				part(parent, new Vector3(B, 0.02, B * 0.3), at(x0 + BLOCK / 2, y0 + BLOCK * 0.85, FLOOR_Y + 0.23), front);
+				part(parent, new Vector3(B, 0.02, B * 0.3), at(x0 + BLOCK / 2, y0 + BLOCK * 1.15, FLOOR_Y + 0.015), new Color3(0, 0, 0), { transparency: 0.7 });
+			}
+			if (!isBush(c, r - 1))
+				for (let i = 0; i < 7; i++)
+					blade(x0 + (i + 0.5) * (BLOCK / 7), y0 + BLOCK * 0.1, jit(i, 3) * 0.12, BLOCK * 0.17, BLOCK * (0.42 + 0.14 * jit(i, 11)), FLOOR_Y + 0.24, i % 3 === 0 ? light : bush, lean(i));
+			for (const [open, side, xe] of [
+				[!isBush(c - 1, r), -1, x0 + BLOCK * 0.04],
+				[!isBush(c + 1, r), 1, x0 + BLOCK * 0.96],
+			] as [boolean, number, number][])
+				if (open)
+					for (let i = 0; i < 4; i++)
+						blade(xe, y0 + (i + 0.5) * (BLOCK / 4), side * (0.55 + jit(i, 7) * 0.15), BLOCK * 0.16, BLOCK * (0.2 + 0.06 * jit(i, 13)), FLOOR_Y + 0.24, bush, lean(i));
+			for (let row = 0; row < 3; row++) {
+				if (row === 2 && openFront) continue;
+				for (let i = 0; i < 4; i++) {
+					const k = row * 4 + i;
+					const bx = x0 + ((i + 0.5 + (row % 2) * 0.5) / 4.5) * BLOCK + jit(k, 3);
+					const by = y0 + (0.36 + row * 0.27) * BLOCK;
+					blade(bx, by, jit(k, 5) * 0.15, BLOCK * 0.13, BLOCK * (0.34 + 0.08 * jit(k, 9)), FLOOR_Y + 0.25 + row * 0.005, (k + row) % 2 === 0 ? light : shade, lean(k));
 				}
 			}
 		}

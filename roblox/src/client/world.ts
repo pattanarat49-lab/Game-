@@ -638,7 +638,7 @@ export class WorldView {
 		const bx = p.X + math.cos(v.aim) * push * k;
 		const by = p.Y + math.sin(v.aim) * push * k * 0.6;
 		// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
-		v.root.CFrame = new CFrame(toWorld(bx, by, p.Y * 0.002));
+		v.root.CFrame = new CFrame(toWorld(bx, by, math.max(0.45, p.Y * 0.002)) /* above the tall grass (max 0.3 high) */);
 		v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
 		v.pic.Size = UDim2.fromScale(v.size.X * sx, v.size.Y * sy);
 		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy) / 2 + lift, 0);
