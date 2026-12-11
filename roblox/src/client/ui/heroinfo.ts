@@ -4,7 +4,7 @@
 
 import { HERO_CLASSES, heroClass, heroOf } from "shared/gen/game";
 import { HERO_INFO } from "shared/heroinfo";
-import { border, box, button, corner, hex, label, list, make, pad, portrait, scroller } from "./kit";
+import { border, box, button, corner, hex, label, list, make, pad, portrait, PX, scroller } from "./kit";
 
 export interface HeroInfoAction {
 	label: string;
@@ -98,7 +98,7 @@ export function showHeroInfo(gui: Instance, id: string, action?: HeroInfoAction)
 		border(key, "#ffd23f", 2);
 		const body = box(s, { Position: UDim2.fromOffset(40, 0), Size: new UDim2(1, -40, 0, 0), AutomaticSize: Enum.AutomaticSize.Y, ZIndex: 34 });
 		list(body, 0);
-		text(body, `${sk.name} <font color="#a0a0b0" size="9">${sk.cd}</font>`, "#ffd23f", { RichText: true, LayoutOrder: 1, ZIndex: 34 });
+		text(body, `${sk.name} <font color="#a0a0b0" size="${math.round(9 * PX)}"> ${sk.cd}</font>`, "#ffd23f", { RichText: true, LayoutOrder: 1, ZIndex: 34 });
 		text(body, sk.text, "#e8dde2", { LayoutOrder: 2, ZIndex: 34 });
 		if (sk.num !== "") text(body, sk.num, "#7fe0ff", { LayoutOrder: 3, ZIndex: 34 });
 	}

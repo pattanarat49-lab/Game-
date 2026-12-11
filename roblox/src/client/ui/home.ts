@@ -6,7 +6,7 @@
 import { TweenService } from "@rbxts/services";
 import { HERO_CLASSES, HERO_IDS, heroClass, heroOf } from "shared/gen/game";
 import { ASSETS } from "./assets";
-import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, scroller, shadow } from "./kit";
+import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
 
 export type PlayStage = "pvp" | "pve" | "classic" | "royale" | "abyss" | "heaven" | "glitch";
@@ -204,10 +204,11 @@ export class Home {
 
 	/** #hm-mastery: "MASTERY Lv.0" and an empty bar (no mastery points on Roblox yet). */
 	private mastery(parent: Frame) {
-		const m = box(parent, { Position: UDim2.fromOffset(812, 310), Size: UDim2.fromOffset(204, 40) });
-		const t = label(m, "MASTERY Lv.0", 19, "#6a7090", { Size: new UDim2(1, 0, 0, 22) });
+		const m = box(parent, { Position: UDim2.fromOffset(812, 310), Size: UDim2.fromOffset(204, 62) });
+		// 19 px text in 204 px wraps to two lines ("MASTERY" / "Lv.0"), then a 4 px gap and the bar.
+		const t = label(m, "MASTERY Lv.0", 19, "#6a7090", { Size: new UDim2(1, 0, 0, 44) });
 		shadow(t, 0, 2, "#000000");
-		const bar = box(m, { Position: UDim2.fromOffset(22, 26), Size: UDim2.fromOffset(160, 10), BackgroundTransparency: 0.33, BackgroundColor3: hex("#000000") });
+		const bar = box(m, { Position: UDim2.fromOffset(22, 48), Size: UDim2.fromOffset(160, 10), BackgroundTransparency: 0.33, BackgroundColor3: hex("#000000") });
 		border(bar, "#000000", 2);
 		corner(bar, 3);
 	}
@@ -255,17 +256,13 @@ export class Home {
 		const c = box(grid, { BackgroundTransparency: 0, BackgroundColor3: hex(ranked ? "#241a30" : "#141a30"), LayoutOrder: order, ZIndex: 16 });
 		border(c, ranked ? "#c9932e" : "#4a5a8a", 4);
 		corner(c, 10);
-		const h3 = label(c, title, 14, ranked ? "#ff9a3a" : "#ffd23f", { Position: UDim2.fromOffset(18, 18), Size: new UDim2(1, -36, 0, 16), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: 17 });
-		h3.TextWrapped = false;
-		label(c, tag, 8, "#8ad8ff", { Position: UDim2.fromOffset(18, 44), Size: new UDim2(1, -36, 0, 18), TextXAlignment: Enum.TextXAlignment.Left, TextYAlignment: Enum.TextYAlignment.Top, ZIndex: 17 });
-		label(c, text, 9, "#c8cce0", {
-			Position: UDim2.fromOffset(18, 66),
-			Size: new UDim2(1, -36, 1, -66 - 66),
-			TextXAlignment: Enum.TextXAlignment.Left,
-			TextYAlignment: Enum.TextYAlignment.Top,
-			LineHeight: 1.7,
-			ZIndex: 17,
-		});
+		// flex column, gap 10: h3, .tag, p (each as tall as its wrapped text), then the buttons at the bottom.
+		const col = box(c, { Position: UDim2.fromOffset(18, 18), Size: new UDim2(1, -36, 1, -18 - 66), ZIndex: 17 });
+		list(col, 10);
+		const auto = { Size: new UDim2(1, 0, 0, 0), AutomaticSize: Enum.AutomaticSize.Y, TextXAlignment: Enum.TextXAlignment.Left, TextYAlignment: Enum.TextYAlignment.Top, ZIndex: 17 };
+		label(col, title, 14, ranked ? "#ff9a3a" : "#ffd23f", { ...auto, LayoutOrder: 1 });
+		label(col, tag, 8, "#8ad8ff", { ...auto, LayoutOrder: 2 });
+		label(col, text, 9, "#c8cce0", { ...auto, LineHeight: 1.7, LayoutOrder: 3 });
 		const btns = box(c, { Position: new UDim2(0, 18, 1, -60), Size: new UDim2(1, -36, 0, 40), ZIndex: 17 });
 		list(btns, 8, true);
 		return btns;
@@ -330,7 +327,7 @@ export class Home {
 			{
 				Size: UDim2.fromOffset(130, 34),
 				Font: PIXEL,
-				TextSize: 11,
+				TextSize: 11 * PX,
 				Text: "",
 				PlaceholderText: "(optional)",
 				PlaceholderColor3: hex("#6a7090"),

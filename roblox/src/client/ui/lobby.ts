@@ -7,7 +7,7 @@ import { BOT_LEVELS, HERO_CLASSES, HERO_IDS, heroClass, heroOf, heroRatings } fr
 import { CLASSIC_MAPS } from "shared/gen/maps";
 import { FLAG, P, Snapshot } from "shared/net";
 import { showHeroInfo } from "./heroinfo";
-import { border, box, button, corner, hex, label, list, make, mapThumb, portrait, scroller, shadow } from "./kit";
+import { border, box, button, corner, hex, label, list, make, mapThumb, portrait, PX, scroller, shadow } from "./kit";
 
 export type LobbyMode = "pvp" | "pve" | "classic" | "royale";
 
@@ -564,7 +564,7 @@ export class Lobby {
 			side.cls.Visible = cls !== undefined && side.rates.Visible;
 			if (cls) {
 				side.cls.BackgroundColor3 = hex(cls.color);
-				side.cls.Size = UDim2.fromOffset(cls.name.size() * side.cls.TextSize + 6, side.cls.TextSize + 2);
+				side.cls.Size = UDim2.fromOffset(cls.name.size() * (side.cls.TextSize / PX) + 6, side.cls.TextSize / PX + 2);
 			}
 			side.rates.ClearAllChildren();
 			if (hero !== "" && side.rates.Visible) {
@@ -584,7 +584,7 @@ export class Lobby {
 		side.status.Visible = p !== undefined;
 		side.status.Text = !p ? "" : p.ready ? "READY!" : "PICKING...";
 		side.status.BackgroundColor3 = hex(p?.ready ? "#2fae6a" : "#2a2440");
-		side.status.Size = UDim2.fromOffset(side.status.Text.size() * side.status.TextSize + 1.6 * this.vw, side.status.Size.Y.Offset);
+		side.status.Size = UDim2.fromOffset(side.status.Text.size() * (side.status.TextSize / PX) + 1.6 * this.vw, side.status.Size.Y.Offset);
 	}
 }
 

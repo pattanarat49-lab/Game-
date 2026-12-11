@@ -8,6 +8,16 @@ import { ASSETS } from "./assets";
 
 /** "Press Start 2P", the web game's font (Roblox calls it Arcade). */
 export const PIXEL = Enum.Font.Arcade;
+/** Roblox's Arcade glyphs are 0.55 em wide where Press Start 2P's are 1 em: a CSS font-size of n px is
+ *  TextSize n * PX here (and CSS line-height L is LineHeight L / PX). label() and button() do this. */
+export const PX = 1 / 0.55;
+function cssText<T extends TextLabel | TextButton | TextBox>(o: T, lineHeightSet: boolean): T {
+	if (o.Font === PIXEL) {
+		o.TextSize = o.TextSize * PX;
+		o.LineHeight = (lineHeightSet ? o.LineHeight : 1.15) / PX;
+	}
+	return o;
+}
 
 export const hex = (h: string) => Color3.fromHex(h.gsub("#", "")[0].sub(1, 6));
 
@@ -26,19 +36,17 @@ export function box(parent: Instance, props: Props<Frame> = {}): Frame {
 }
 
 export function label(parent: Instance, text: string, size: number, color = "#ffffff", props: Props<TextLabel> = {}): TextLabel {
-	return make(
-		"TextLabel",
-		{ BackgroundTransparency: 1, Text: text, TextSize: size, Font: PIXEL, TextColor3: hex(color), TextWrapped: true, ...props },
-		parent,
-	);
+	const o = make("TextLabel", { BackgroundTransparency: 1, Text: text, TextSize: size, Font: PIXEL, TextColor3: hex(color), TextWrapped: true, ...props });
+	cssText(o, props.LineHeight !== undefined);
+	o.Parent = parent;
+	return o;
 }
 
 export function button(parent: Instance, text: string, size: number, color = "#ffffff", props: Props<TextButton> = {}): TextButton {
-	return make(
-		"TextButton",
-		{ Text: text, TextSize: size, Font: PIXEL, TextColor3: hex(color), AutoButtonColor: false, TextWrapped: true, ...props },
-		parent,
-	);
+	const o = make("TextButton", { Text: text, TextSize: size, Font: PIXEL, TextColor3: hex(color), AutoButtonColor: false, TextWrapped: true, ...props });
+	cssText(o, props.LineHeight !== undefined);
+	o.Parent = parent;
+	return o;
 }
 
 /** A CSS border (UIStroke inside the box's edge, like box-sizing: border-box). */
@@ -85,6 +93,8 @@ export function shadow(t: TextLabel | TextButton, dx: number, dy: number, color:
 		s.TextXAlignment = t.TextXAlignment;
 		s.TextYAlignment = t.TextYAlignment;
 		s.RichText = t.RichText;
+		s.TextTruncate = t.TextTruncate;
+		s.LineHeight = t.LineHeight;
 		s.Size = t.Size;
 		s.AnchorPoint = t.AnchorPoint;
 		s.Position = t.Position.add(UDim2.fromOffset(dx, dy));
