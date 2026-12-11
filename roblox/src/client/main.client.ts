@@ -203,8 +203,8 @@ RunService.RenderStepped.Connect((dt) => {
 	const stage = last?.stage ?? "";
 	const open = stage === "abyss" || stage === "heaven" || stage === "glitch";
 	// The web draws a canvas of gameSize() (600 tall on PC, 440 on touch, 1000-1300 wide) and zooms the camera in it.
-	// (The web zooms Classic / Royale out to 1.4; the user wanted them as close as the other modes on Roblox.)
-	const zoom = open ? 1.05 : 2;
+	// (The web uses 2, Classic / Royale 1.4, boss halls 1.05; on Roblox the user wanted every mode closer, all the same.)
+	const zoom = 3;
 	const canvas = gameSize(cam.ViewportSize, UserInputService.TouchEnabled && !UserInputService.KeyboardEnabled);
 	const portrait = cam.ViewportSize.Y > cam.ViewportSize.X;
 	const viewH = (portrait ? canvas.X : canvas.Y) / zoom;
