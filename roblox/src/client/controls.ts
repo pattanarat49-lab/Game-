@@ -24,6 +24,11 @@ export class Controls {
 	private aimedDash = false;
 	private arrow?: Part;
 	private ring?: Part;
+	/** CANCEL: touch = drop zone shown while drag-aiming; PC = "X: CANCEL" hint while holding. */
+	private cancelBox?: Frame;
+	private cancelText?: TextLabel;
+	/** Touch: the aiming finger is over the CANCEL zone (letting go there cancels). */
+	private overCancel = false;
 	private touchButtons: { slot: Slot; name: TextLabel; key: TextLabel; cd: TextLabel; shade: Frame }[] = [];
 	private chargeStart = 0;
 	private charge2 = 0;
@@ -45,6 +50,8 @@ export class Controls {
 			if (input.UserInputType === Enum.UserInputType.MouseButton2 || k === Enum.KeyCode.Q || k === Enum.KeyCode.One) this.press("skill");
 			if (k === Enum.KeyCode.E || k === Enum.KeyCode.Two) this.press(this.hasSkill2() ? "skill2" : "skill");
 			if (k === Enum.KeyCode.Space || k === Enum.KeyCode.LeftShift) this.held.dash = true;
+			// X while holding Q / E / DASH: put the skill away without casting it.
+			if (k === Enum.KeyCode.X || k === Enum.KeyCode.Backspace) this.cancel();
 		});
 		UserInputService.InputEnded.Connect((input) => {
 			const k = input.KeyCode;
@@ -56,7 +63,82 @@ export class Controls {
 			}
 			if (k === Enum.KeyCode.Space || k === Enum.KeyCode.LeftShift) this.releaseDash(true);
 		});
+		this.buildCancel(parent);
 		if (this.touch) this.buildTouch(parent);
+	}
+
+	/** Drop whatever skill / DASH is being aimed or charged: nothing is cast. */
+	cancel() {
+		if (!this.held.skill && !this.held.skill2 && !this.held.dash) return;
+		this.held.skill = false;
+		this.held.skill2 = false;
+		this.held.dash = false;
+		this.charge2 = 0;
+		this.drag = undefined;
+	}
+
+	private aiming() {
+		return this.held.skill || this.held.skill2 || this.held.dash;
+	}
+
+	private buildCancel(parent: Instance) {
+		const gui = new Instance("ScreenGui");
+		gui.Name = "SkillCancel";
+		gui.ResetOnSpawn = false;
+		gui.IgnoreGuiInset = true;
+		gui.DisplayOrder = 6;
+		gui.Parent = parent;
+		const box = new Instance("Frame");
+		box.Name = "Cancel";
+		box.AnchorPoint = new Vector2(0.5, 0.5);
+		// Touch: above the skill buttons, where a thumb can slide to it. PC: a small hint at the bottom.
+		box.Size = this.touch ? UDim2.fromOffset(130, 54) : UDim2.fromOffset(150, 34);
+		box.Position = this.touch ? new UDim2(1, -150, 1, -330) : new UDim2(0.5, 0, 1, -70);
+		box.BackgroundColor3 = Color3.fromHex("1a0f14");
+		box.BackgroundTransparency = 0.35;
+		box.Visible = false;
+		box.Parent = gui;
+		new Instance("UICorner", box).CornerRadius = new UDim(0, 12);
+		const stroke = new Instance("UIStroke");
+		stroke.Color = Color3.fromHex("ff6b6b");
+		stroke.Thickness = 2;
+		stroke.Parent = box;
+		const t = new Instance("TextLabel");
+		t.BackgroundTransparency = 1;
+		t.Size = UDim2.fromScale(1, 1);
+		t.Font = Enum.Font.GothamBlack;
+		t.TextScaled = true;
+		t.TextColor3 = Color3.fromHex("ffb4b4");
+		t.Text = this.touch ? "✕ CANCEL" : "X : CANCEL";
+		t.Parent = box;
+		const pad = new Instance("UIPadding");
+		pad.PaddingTop = new UDim(0, 10);
+		pad.PaddingBottom = new UDim(0, 10);
+		pad.PaddingLeft = new UDim(0, 10);
+		pad.PaddingRight = new UDim(0, 10);
+		pad.Parent = t;
+		this.cancelBox = box;
+		this.cancelText = t;
+	}
+
+	/** Is this screen point on the CANCEL zone (a little slack round it)? */
+	private onCancel(p: Vector2) {
+		const box = this.cancelBox;
+		if (!box) return false;
+		const a = box.AbsolutePosition.sub(new Vector2(16, 16));
+		const b = box.AbsolutePosition.add(box.AbsoluteSize).add(new Vector2(16, 16));
+		return p.X >= a.X && p.X <= b.X && p.Y >= a.Y && p.Y <= b.Y;
+	}
+
+	private updateCancel() {
+		const box = this.cancelBox;
+		if (!box) return;
+		const alive = !!this.me && !this.me.dead;
+		// Touch: shown once the finger starts dragging (a quick tap is never cancelled). PC: while held.
+		box.Visible = alive && this.aiming() && (!this.touch || this.drag !== undefined || this.overCancel);
+		box.BackgroundColor3 = this.overCancel ? Color3.fromHex("d93b3b") : Color3.fromHex("1a0f14");
+		box.BackgroundTransparency = this.overCancel ? 0.1 : 0.35;
+		this.cancelText!.TextColor3 = this.overCancel ? new Color3(1, 1, 1) : Color3.fromHex("ffb4b4");
 	}
 
 	private hasSkill2() {
@@ -140,8 +222,9 @@ export class Controls {
 		}
 		const dashing = now < this.castUntil.dash;
 		if (dashing && this.aimedDash) [left, right, up, down] = [false, false, false, false];
-		this.preview(slot ?? (this.held.dash ? "dash" : undefined));
+		this.preview(this.overCancel ? undefined : slot ?? (this.held.dash ? "dash" : undefined));
 		this.updateButtons();
+		this.updateCancel();
 		return {
 			left: alive && left,
 			right: alive && right,
@@ -372,7 +455,14 @@ export class Controls {
 			});
 			UserInputService.TouchMoved.Connect((i) => {
 				if (i !== finger) return;
-				const d = new Vector2(i.Position.X, i.Position.Y).sub(from);
+				const at = new Vector2(i.Position.X, i.Position.Y);
+				// Over the CANCEL zone: keep the last aim, but letting go here casts nothing.
+				this.overCancel = this.aiming() && this.onCancel(at);
+				if (this.overCancel) {
+					dot.Visible = false;
+					return;
+				}
+				const d = at.sub(from);
 				if (d.Magnitude < DRAG_DEAD) {
 					this.drag = undefined;
 					dot.Visible = false;
@@ -387,6 +477,11 @@ export class Controls {
 				if (i !== finger) return;
 				finger = undefined;
 				dot.Visible = false;
+				if (this.overCancel || this.onCancel(new Vector2(i.Position.X, i.Position.Y))) {
+					this.overCancel = false;
+					this.cancel();
+					return;
+				}
 				const aimed = this.drag !== undefined;
 				if (aimed) {
 					// fire along the dragged aim (read() keeps using it for this frame's input)
