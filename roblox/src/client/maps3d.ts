@@ -21,10 +21,10 @@ const darker = (c: Color3, t: number) => c.Lerp(new Color3(0, 0, 0), t);
 const lighter = (c: Color3, t: number) => c.Lerp(new Color3(1, 1, 1), t);
 
 let built = 0;
-function part(parent: Instance, size: Vector3, pos: Vector3, color: Color3, opts: { shadow?: boolean; shape?: Enum.PartType; transparency?: number; material?: Enum.Material; cf?: CFrame } = {}): Part {
+function part(parent: Instance, size: Vector3, pos: Vector3, color: Color3, opts: { shadow?: boolean; shape?: Enum.PartType; transparency?: number; material?: Enum.Material; cf?: CFrame; wedge?: boolean } = {}): BasePart {
 	// The stage changed while this map was being built (its folder is gone): stop here for good.
 	if (parent.Parent === undefined) coroutine.yield();
-	const p = new Instance("Part");
+	const p: Part | WedgePart = opts.wedge ? new Instance("WedgePart") : new Instance("Part");
 	p.Anchored = true;
 	p.CanCollide = false;
 	p.CanQuery = false;
@@ -33,7 +33,7 @@ function part(parent: Instance, size: Vector3, pos: Vector3, color: Color3, opts
 	p.TopSurface = Enum.SurfaceType.Smooth;
 	p.BottomSurface = Enum.SurfaceType.Smooth;
 	p.Material = opts.material ?? Enum.Material.SmoothPlastic;
-	if (opts.shape) p.Shape = opts.shape;
+	if (opts.shape && p.IsA("Part")) p.Shape = opts.shape;
 	p.Size = size;
 	p.CFrame = opts.cf ?? new CFrame(pos);
 	p.Color = color;
@@ -204,26 +204,36 @@ function blocks(parent: Instance, g: Grid, th: MapTheme, wallColor?: (c: number,
 			}
 		}
 
-	// --- tall grass: a soft dark mat with round clumps on it, so it is plainly something you can walk into.
+	// --- tall grass: a dark mat with tufts of pointed blades fanning out of it, so from above it
+	// reads as long grass (not balls) and plainly something you can walk into.
+	const bladeLight = mix(bush, Color3.fromRGB(235, 255, 190), 0.22);
+	const bladeMid = mix(bush, bushDark, 0.3);
 	for (let r = 0; r < g.rows; r++)
 		for (let c = 0; c < g.cols; c++) {
 			if (t(c, r) !== T_BUSH) continue;
 			const x0 = g.ox + c * BLOCK;
 			const y0 = g.oy + r * BLOCK;
-			part(parent, new Vector3(B, 0.4, B), at(x0 + BLOCK / 2, y0 + BLOCK / 2, FLOOR_Y + 0.2), bushDark);
-			const seed = (c * 73 + r * 151) % 17;
-			const spots: [number, number, number][] = [
-				[0.3, 0.3, 0.62],
-				[0.72, 0.36, 0.56],
-				[0.42, 0.74, 0.6],
-				[0.8, 0.78, 0.5],
+			part(parent, new Vector3(B, 0.3, B), at(x0 + BLOCK / 2, y0 + BLOCK / 2, FLOOR_Y + 0.15), bushDark);
+			const seed = (c * 73 + r * 151) % 997;
+			const tufts: [number, number][] = [
+				[0.3, 0.32],
+				[0.72, 0.7],
+				[((seed % 5) + 3) / 10, ((seed % 3) + 6) / 10 - 0.3],
 			];
-			for (const [i, [sx, sy, sz]] of ipairs(spots)) {
-				const d = (((seed + i * 5) % 7) - 3) * 0.02;
-				const size = sz * B;
-				part(parent, new Vector3(size, size * 0.7, size), at(x0 + (sx + d) * BLOCK, y0 + (sy - d) * BLOCK, FLOOR_Y + 0.55), i % 2 === 0 ? bush : mix(bush, bushDark, 0.25), {
-					shape: Enum.PartType.Ball,
-				});
+			for (const [k, [tx, ty]] of ipairs(tufts)) {
+				const base = at(x0 + tx * BLOCK, y0 + ty * BLOCK, FLOOR_Y + 0.25);
+				const turn = ((seed * (k + 3)) % 360) * (math.pi / 180);
+				const n = 6;
+				for (let i = 0; i < n; i++) {
+					const a = turn + (i / n) * math.pi * 2 + (((seed + i * 7) % 5) - 2) * 0.12;
+					const len = B * (0.42 + (((seed + i * 11) % 4) * 0.06));
+					const tilt = math.rad(38 + ((seed + i * 13) % 4) * 8);
+					const w = B * (i % 2 === 0 ? 0.16 : 0.12);
+					// A wedge laid on its side: wide where it leaves the ground, a point at the end.
+					const cf = new CFrame(base).mul(CFrame.Angles(0, a, 0)).mul(CFrame.Angles(tilt, 0, 0)).mul(new CFrame(0, 0, -len / 2)).mul(CFrame.Angles(0, 0, math.pi / 2));
+					const col = i % 3 === 0 ? bladeLight : i % 3 === 1 ? bush : bladeMid;
+					part(parent, new Vector3(0.05, w, len), base, col, { cf, wedge: true });
+				}
 			}
 		}
 }

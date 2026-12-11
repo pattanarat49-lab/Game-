@@ -105,6 +105,24 @@ function label(text: string, size: number, color = new Color3(1, 1, 1)): TextLab
 	return t;
 }
 
+/** How see-through a hero hiding in tall grass is drawn for us and teammates (0 = solid). */
+const BUSH_FADE = 0.55;
+
+function setFaded(v: HeroView, on: boolean) {
+	if (v.faded === on) return;
+	v.faded = on;
+	for (const d of v.pic.GetDescendants()) {
+		if (!d.IsA("GuiObject")) continue;
+		let base = d.GetAttribute("a0") as number | undefined;
+		if (base === undefined) {
+			base = d.BackgroundTransparency;
+			d.SetAttribute("a0", base);
+		}
+		if (base >= 1) continue;
+		d.BackgroundTransparency = on ? 1 - (1 - base) * (1 - BUSH_FADE) : base;
+	}
+}
+
 interface HeroView {
 	root: Part;
 	pic: BillboardGui;
@@ -124,6 +142,8 @@ interface HeroView {
 	walkT: number;
 	walkStill: number;
 	walkFrame?: number;
+	/** Drawn see-through: we or a teammate standing in tall grass (foes can't see them). */
+	faded?: boolean;
 	swing: number;
 	dashing: boolean;
 	dashFrom?: Vector2;
@@ -330,6 +350,9 @@ export class WorldView {
 			if (dead || hidden || bushHidden || (flags & FLAG.late) !== 0) continue;
 			seen.add(id);
 			this.updateHero(id, r, ally, id === snap.you);
+			// We and our teammates in tall grass: see-through on our screens (foes don't see them at all).
+			const v = this.heroes.get(id);
+			if (v) setFaded(v, !!map && ally && inBush(map, x, y));
 		}
 		for (const [id, v] of this.heroes) if (!seen.has(id)) {
 			v.root.Destroy();
@@ -390,6 +413,7 @@ export class WorldView {
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
 			v.parts = poseParts(v.pic, hero);
+			v.faded = undefined; // a fresh picture: fade it again if it should be
 		}
 		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
 		v.track.add(this.snapT, v.to);
