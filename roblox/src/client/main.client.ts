@@ -342,7 +342,7 @@ RunService.RenderStepped.Connect((dt) => {
 	if (last) {
 		const me = last.players.find((r) => r[P.id] === last!.you);
 		controls.me = me
-			? { x: (mine ?? f).X, y: (mine ?? f).Y, hero: me[P.hero] as string, skillCd: me[P.skillCd] as number, skill2Cd: me[P.skill2Cd] as number, dead: ((me[P.flags] as number) & FLAG.dead) !== 0 }
+			? { x: (mine ?? f).X, y: (mine ?? f).Y, hero: me[P.hero] as string, skillCd: me[P.skillCd] as number, skill2Cd: me[P.skill2Cd] as number, dashCd: me[P.dashCd] as number, dead: ((me[P.flags] as number) & FLAG.dead) !== 0 }
 			: undefined;
 		// Touch auto-aim: the nearest foe (hero or monster).
 		let best: Vector2 | undefined;

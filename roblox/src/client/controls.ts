@@ -1,19 +1,30 @@
 // Player controls, turned into the game's PlayerInput.
-// PC: WASD / arrows to move, mouse to aim, left click to attack, Q and E for skills
-// (aimed while held, cast on release, like the web game), Space or Shift to dash.
-// Phones and tablets: a move stick on the left, ATTACK / Q / E / DASH buttons on the right;
-// attacks and skills aim at the nearest foe.
+// PC: WASD / arrows to move, mouse to aim, left click to attack; Q, E and Space / Shift (dash) are
+// held to aim at the mouse (an aim arrow shows on the ground) and fire when let go.
+// Phones and tablets: a move stick on the left, ATTACK / Q / E / DASH buttons on the right, each
+// skill button showing its skill's name. Drag from a skill or DASH button to aim it, let go to fire;
+// a tap without dragging aims at the nearest foe (user request 2026-12-11).
 
 import { UserInputService, Workspace } from "@rbxts/services";
 import { chargeTimeOf, heroOf, isChargeSkill, placeRangeOf, PlayerInput, SkillDef } from "shared/gen/game";
 import { S } from "./sprites";
 
 const CAST_PULSE = 0.16; // seconds a released skill keeps "skill" true, so the server surely sees it
+/** Touch: drags shorter than this (px) are a tap (auto-aim). */
+const DRAG_DEAD = 14;
+type Slot = "skill" | "skill2" | "dash";
 
 export class Controls {
 	readonly touch = UserInputService.TouchEnabled && !UserInputService.KeyboardEnabled;
 	private held = { skill: false, skill2: false, attack: false, dash: false };
-	private castUntil = { skill: 0, skill2: 0 };
+	private castUntil = { skill: 0, skill2: 0, dash: 0 };
+	/** Touch: the aim dragged out of a skill / DASH button (undefined = auto-aim). */
+	private drag?: { aim: number; reach: number };
+	/** A dash fired while aimed: movement keys are ignored for the pulse so it goes where it was aimed. */
+	private aimedDash = false;
+	private arrow?: Part;
+	private ring?: Part;
+	private touchButtons: { slot: Slot; name: TextLabel; key: TextLabel; cd: TextLabel; shade: Frame }[] = [];
 	private chargeStart = 0;
 	private charge2 = 0;
 	private reach = 1;
@@ -23,7 +34,7 @@ export class Controls {
 	/** SETTING > ATTACK BUTTON: DEFAULT aims for you, ADVANCE makes the attack button an aim stick. */
 	attackMode: "default" | "advance" = "default";
 	/** Set by the game each frame: our hero and the nearest foe (for touch auto-aim). */
-	me?: { x: number; y: number; hero: string; skillCd: number; skill2Cd: number; dead: boolean };
+	me?: { x: number; y: number; hero: string; skillCd: number; skill2Cd: number; dashCd: number; dead: boolean };
 	nearestFoe?: Vector2;
 
 	constructor(parent: Instance) {
@@ -43,7 +54,7 @@ export class Controls {
 				this.release("skill2");
 				this.release("skill");
 			}
-			if (k === Enum.KeyCode.Space || k === Enum.KeyCode.LeftShift) this.held.dash = false;
+			if (k === Enum.KeyCode.Space || k === Enum.KeyCode.LeftShift) this.releaseDash(true);
 		});
 		if (this.touch) this.buildTouch(parent);
 	}
@@ -69,6 +80,14 @@ export class Controls {
 		if (!this.held[slot]) return;
 		this.held[slot] = false;
 		this.castUntil[slot] = os.clock() + CAST_PULSE;
+	}
+
+	/** DASH let go: dash now, toward the aim if it was aimed (PC: always the mouse). */
+	private releaseDash(aimed: boolean) {
+		if (!this.held.dash) return;
+		this.held.dash = false;
+		this.aimedDash = aimed;
+		this.castUntil.dash = os.clock() + CAST_PULSE;
 	}
 
 	/** The skill slot being held (aimed / charged), if any. */
@@ -98,9 +117,14 @@ export class Controls {
 			right = this.stick.X > 0.35;
 			up = this.stick.Y < -0.35;
 			down = this.stick.Y > 0.35;
-			if (me && this.nearestFoe) this.aim = math.atan2(this.nearestFoe.Y - me.y, this.nearestFoe.X - me.x);
-			else if (this.stick.Magnitude > 0.3) this.aim = math.atan2(this.stick.Y, this.stick.X);
-			this.reach = 1;
+			if (this.drag) {
+				this.aim = this.drag.aim;
+				this.reach = this.drag.reach;
+			} else {
+				if (me && this.nearestFoe) this.aim = math.atan2(this.nearestFoe.Y - me.y, this.nearestFoe.X - me.x);
+				else if (this.stick.Magnitude > 0.3) this.aim = math.atan2(this.stick.Y, this.stick.X);
+				this.reach = 1;
+			}
 		} else {
 			const key = (k: Enum.KeyCode) => UserInputService.IsKeyDown(k);
 			left = key(Enum.KeyCode.A) || key(Enum.KeyCode.Left);
@@ -114,6 +138,10 @@ export class Controls {
 				if (range > 0) this.reach = math.min(1, cursor.sub(new Vector2(me.x, me.y)).Magnitude / range);
 			}
 		}
+		const dashing = now < this.castUntil.dash;
+		if (dashing && this.aimedDash) [left, right, up, down] = [false, false, false, false];
+		this.preview(slot ?? (this.held.dash ? "dash" : undefined));
+		this.updateButtons();
 		return {
 			left: alive && left,
 			right: alive && right,
@@ -121,7 +149,7 @@ export class Controls {
 			down: alive && down,
 			aim: math.round(this.aim * 1000) / 1000,
 			shoot: alive && this.held.attack,
-			dash: alive && this.held.dash,
+			dash: alive && dashing,
 			skill: alive && now < this.castUntil.skill,
 			skill2: alive && now < this.castUntil.skill2,
 			charge2: math.round(this.charge2 * 10) / 10,
@@ -139,6 +167,67 @@ export class Controls {
 		const t = -ray.Origin.Y / ray.Direction.Y;
 		const hit = ray.Origin.add(ray.Direction.mul(t));
 		return new Vector2(hit.X / S, hit.Z / S);
+	}
+
+	/** While a skill or DASH is held: an arrow on the ground from our hero along the aim (and a ring where a placed skill lands). */
+	private preview(slot: Slot | undefined) {
+		const me = this.me;
+		if (!this.arrow) {
+			const mk = (shape: Enum.PartType) => {
+				const p = new Instance("Part");
+				p.Anchored = true;
+				p.CanCollide = false;
+				p.CanQuery = false;
+				p.CanTouch = false;
+				p.CastShadow = false;
+				p.Material = Enum.Material.Neon;
+				p.Shape = shape;
+				p.Transparency = 1;
+				p.Parent = Workspace;
+				return p;
+			};
+			this.arrow = mk(Enum.PartType.Block);
+			this.ring = mk(Enum.PartType.Cylinder);
+		}
+		const arrow = this.arrow;
+		const ring = this.ring!;
+		const touchTap = this.touch && !this.drag;
+		if (!slot || !me || me.dead || (touchTap && !this.nearestFoe)) {
+			arrow.Transparency = 1;
+			ring.Transparency = 1;
+			return;
+		}
+		const sk = slot === "dash" ? undefined : this.skillOf(slot);
+		const place = placeRangeOf(sk);
+		const len = slot === "dash" ? 110 : place > 0 ? place * this.reach : 160;
+		const dir = new Vector2(math.cos(this.aim), math.sin(this.aim));
+		const color = slot === "dash" ? Color3.fromHex("5aa0ff") : slot === "skill" ? Color3.fromHex("a08cff") : Color3.fromHex("6ad0f0");
+		const mid = new Vector2(me.x, me.y).add(dir.mul(len / 2));
+		arrow.Color = color;
+		arrow.Transparency = 0.45;
+		arrow.Size = new Vector3(len * S, 0.05, 0.5);
+		arrow.CFrame = new CFrame(new Vector3(mid.X * S, 0.12, mid.Y * S)).mul(CFrame.Angles(0, -this.aim, 0));
+		if (place > 0) {
+			const tip = new Vector2(me.x, me.y).add(dir.mul(len));
+			ring.Color = color;
+			ring.Transparency = 0.5;
+			ring.Size = new Vector3(0.06, 5, 5);
+			ring.CFrame = new CFrame(new Vector3(tip.X * S, 0.13, tip.Y * S)).mul(CFrame.Angles(0, 0, math.pi / 2));
+		} else ring.Transparency = 1;
+	}
+
+	/** Touch buttons: the hero's skill names, and cooldown seconds over a dark cover. */
+	private updateButtons() {
+		const me = this.me;
+		if (!me || this.touchButtons.size() === 0) return;
+		const def = heroOf(me.hero);
+		for (const b of this.touchButtons) {
+			const sk = b.slot === "skill" ? def.skill : b.slot === "skill2" ? def.skill2 ?? def.skill : undefined;
+			b.name.Text = b.slot === "dash" ? "DASH" : sk ? sk.name : "";
+			const cd = b.slot === "dash" ? me.dashCd : b.slot === "skill" ? me.skillCd : def.skill2 ? me.skill2Cd : me.skillCd;
+			b.shade.Visible = cd > 0.05;
+			b.cd.Text = cd > 0.05 ? (cd >= 1 ? `${math.ceil(cd)}` : string.format("%.1f", cd)) : "";
+		}
 	}
 
 	// ---------------------------------------------------------------- touch
@@ -196,37 +285,128 @@ export class Controls {
 			base.Position = new UDim2(0, 120, 1, -130);
 		});
 
-		const button = (text: string, size: number, x: number, y: number, color: string, down: () => void, up: () => void) => {
-			const b = new Instance("TextButton");
-			b.Text = text;
-			b.Font = Enum.Font.GothamBlack;
-			b.TextScaled = true;
-			b.TextColor3 = new Color3(1, 1, 1);
+		const circle = (size: number, x: number, y: number, color: string) => {
+			const b = new Instance("Frame");
 			b.BackgroundColor3 = Color3.fromHex(color);
-			b.BackgroundTransparency = 0.25;
-			b.AutoButtonColor = false;
+			b.BackgroundTransparency = 0.2;
 			b.Size = UDim2.fromOffset(size, size);
 			b.AnchorPoint = new Vector2(0.5, 0.5);
 			b.Position = new UDim2(1, x, 1, y);
+			b.Active = true;
 			b.Parent = gui;
 			new Instance("UICorner", b).CornerRadius = new UDim(0.5, 0);
-			const pad2 = new Instance("UIPadding", b);
-			pad2.PaddingLeft = new UDim(0.18, 0);
-			pad2.PaddingRight = new UDim(0.18, 0);
-			b.InputBegan.Connect((i) => {
-				if (i.UserInputType === Enum.UserInputType.Touch) down();
-			});
-			b.InputEnded.Connect((i) => {
-				if (i.UserInputType === Enum.UserInputType.Touch) up();
-			});
+			const stroke = new Instance("UIStroke");
+			stroke.Color = new Color3(1, 1, 1);
+			stroke.Transparency = 0.55;
+			stroke.Thickness = 2;
+			stroke.Parent = b;
 			return b;
 		};
-		button("ATK", 96, -100, -110, "e0463c", () => (this.held.attack = true), () => (this.held.attack = false));
-		button("Q", 66, -200, -70, "7c5cff", () => this.press("skill"), () => this.release("skill"));
-		button("E", 66, -180, -170, "3cb4e0", () => this.press(this.hasSkill2() ? "skill2" : "skill"), () => {
-			this.release("skill2");
-			this.release("skill");
+		const text = (parent: Instance, s: string, font: Enum.Font, size: UDim2, pos: UDim2, maxSize: number) => {
+			const t = new Instance("TextLabel");
+			t.BackgroundTransparency = 1;
+			t.Text = s;
+			t.Font = font;
+			t.TextScaled = true;
+			t.TextWrapped = true;
+			t.TextColor3 = new Color3(1, 1, 1);
+			t.TextStrokeTransparency = 0.5;
+			t.Size = size;
+			t.AnchorPoint = new Vector2(0.5, 0.5);
+			t.Position = pos;
+			t.ZIndex = 3;
+			t.Parent = parent;
+			const c = new Instance("UITextSizeConstraint");
+			c.MaxTextSize = maxSize;
+			c.Parent = t;
+			return t;
+		};
+
+		// ATTACK: hold to keep attacking (aims for you).
+		const atk = circle(96, -100, -110, "e0463c");
+		text(atk, "ATK", Enum.Font.GothamBlack, UDim2.fromScale(0.62, 0.36), UDim2.fromScale(0.5, 0.5), 30);
+		atk.InputBegan.Connect((i) => {
+			if (i.UserInputType === Enum.UserInputType.Touch) this.held.attack = true;
 		});
-		button("DASH", 58, -90, -215, "2f6fe0", () => (this.held.dash = true), () => (this.held.dash = false));
+		atk.InputEnded.Connect((i) => {
+			if (i.UserInputType === Enum.UserInputType.Touch) this.held.attack = false;
+		});
+
+		// Q, E, DASH: press, drag to aim (a knob follows the finger, an arrow shows on the ground), let go to fire.
+		const aimButton = (slot: Slot, key: string, size: number, x: number, y: number, color: string) => {
+			const b = circle(size, x, y, color);
+			const keyLabel = text(b, key, Enum.Font.GothamBlack, UDim2.fromScale(0.3, 0.22), UDim2.fromScale(0.5, 0.2), 14);
+			const name = text(b, key, Enum.Font.GothamBold, UDim2.fromScale(0.8, 0.42), UDim2.fromScale(0.5, 0.58), 16);
+			const shade = new Instance("Frame");
+			shade.BackgroundColor3 = new Color3(0, 0, 0);
+			shade.BackgroundTransparency = 0.45;
+			shade.Size = UDim2.fromScale(1, 1);
+			shade.Visible = false;
+			shade.ZIndex = 4;
+			shade.Parent = b;
+			new Instance("UICorner", shade).CornerRadius = new UDim(0.5, 0);
+			const cd = text(shade, "", Enum.Font.GothamBlack, UDim2.fromScale(0.6, 0.45), UDim2.fromScale(0.5, 0.5), 28);
+			cd.ZIndex = 5;
+			const dot = new Instance("Frame");
+			dot.Size = UDim2.fromOffset(size * 0.36, size * 0.36);
+			dot.AnchorPoint = new Vector2(0.5, 0.5);
+			dot.Position = UDim2.fromScale(0.5, 0.5);
+			dot.BackgroundColor3 = new Color3(1, 1, 1);
+			dot.BackgroundTransparency = 0.3;
+			dot.Visible = false;
+			dot.ZIndex = 6;
+			dot.Parent = b;
+			new Instance("UICorner", dot).CornerRadius = new UDim(0.5, 0);
+			this.touchButtons.push({ slot, name, key: keyLabel, cd, shade });
+
+			let finger: InputObject | undefined;
+			let from = Vector2.zero;
+			const reachPx = size * 1.3;
+			b.InputBegan.Connect((i) => {
+				if (i.UserInputType !== Enum.UserInputType.Touch || finger) return;
+				finger = i;
+				from = new Vector2(i.Position.X, i.Position.Y);
+				this.drag = undefined;
+				if (slot === "dash") this.held.dash = true;
+				else this.press(slot === "skill2" && !this.hasSkill2() ? "skill" : slot);
+			});
+			UserInputService.TouchMoved.Connect((i) => {
+				if (i !== finger) return;
+				const d = new Vector2(i.Position.X, i.Position.Y).sub(from);
+				if (d.Magnitude < DRAG_DEAD) {
+					this.drag = undefined;
+					dot.Visible = false;
+					return;
+				}
+				this.drag = { aim: math.atan2(d.Y, d.X), reach: math.clamp(d.Magnitude / reachPx, 0.15, 1) };
+				const v = d.Magnitude > size / 2 ? d.Unit.mul(size / 2) : d;
+				dot.Visible = true;
+				dot.Position = new UDim2(0.5, v.X, 0.5, v.Y);
+			});
+			UserInputService.TouchEnded.Connect((i) => {
+				if (i !== finger) return;
+				finger = undefined;
+				dot.Visible = false;
+				const aimed = this.drag !== undefined;
+				if (aimed) {
+					// fire along the dragged aim (read() keeps using it for this frame's input)
+					this.aim = this.drag!.aim;
+					this.reach = this.drag!.reach;
+				}
+				if (slot === "dash") this.releaseDash(aimed);
+				else {
+					this.release("skill2");
+					this.release("skill");
+				}
+				// keep the dragged aim through the cast pulse, then go back to auto-aim
+				const kept = this.drag;
+				task.delay(CAST_PULSE, () => {
+					if (this.drag === kept) this.drag = undefined;
+				});
+			});
+		};
+		aimButton("skill", "Q", 78, -205, -62, "7c5cff");
+		aimButton("skill2", "E", 78, -190, -172, "3cb4e0");
+		aimButton("dash", "", 64, -88, -226, "2f6fe0");
 	}
 }
