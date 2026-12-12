@@ -11,7 +11,7 @@ import { buildGround, hasGround } from "./ground";
 import { buildArenaMap, buildDungeonMap, buildOpenWorld, swayGrass } from "./maps3d";
 import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
-import { billboardPad, enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, setPunch, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
+import { billboardPad, enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, setPunch, setSwords, SwordPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
 /** How long a basic attack's swing lasts (web SWING_TIME). */
 const SWING_TIME = 0.25;
@@ -748,6 +748,48 @@ export class WorldView {
 		setPunch(v.parts, offsets);
 	}
 
+	/**
+	 * Three-Blade Ronin's hand swords: at rest they point out to the sides; a basic attack winds both
+	 * back and cuts them across each other through the aim (an X), the way flipping on each attack.
+	 * The sword in his teeth stays still.
+	 */
+	private slashSwords(v: HeroView) {
+		const rig = v.parts.swords;
+		if (!rig) return;
+		// The aim in the unmirrored picture (seen from above, so up/down is shortened).
+		const aim = math.atan2(math.sin(v.aim) * 0.75, math.cos(v.aim) * (v.mirrored ? -1 : 1));
+		const t = v.swing > 0 ? 1 - v.swing / SWING_TIME : -1;
+		const way = v.attackSeq % 2 === 0 ? 1 : -1;
+		const turn = (a: number, b: number, k: number) => a + (((b - a + math.pi) % (2 * math.pi)) - math.pi) * k;
+		const poses: SwordPose[] = [];
+		for (let i = 0; i < 2; i++) {
+			const idle = rig.idle[i];
+			const sign = i === 1 ? way : -way; // the two blades cut opposite ways
+			const from = aim - sign * math.rad(115);
+			const to = aim + sign * math.rad(75);
+			const tt = t - (i === 0 ? 0.05 : 0); // the second blade a beat behind
+			let angle = idle;
+			let ext = 0;
+			if (t < 0 || tt < 0) angle = idle;
+			else if (tt < 0.2) angle = turn(idle, from, ease(tt / 0.2)); // wind up
+			else if (tt < 0.45) {
+				const k = 1 - (1 - (tt - 0.2) / 0.25) ** 3; // the cut, fast then easing
+				angle = from + (to - from) * k;
+				ext = k;
+			} else if (tt < 0.65) {
+				angle = to; // hold on the hit
+				ext = 1;
+			} else {
+				const k = ease((tt - 0.65) / 0.35); // back to rest
+				angle = turn(to, idle, k);
+				ext = 1 - k;
+			}
+			const reach = i === 0 ? 4 : 3;
+			poses.push({ angle, dx: math.cos(aim) * reach * ext, dy: math.sin(aim) * reach * ext });
+		}
+		setSwords(v.parts, poses, t >= 0);
+	}
+
 	private animateHero(v: HeroView, p: Vector2, dt: number) {
 		const moved = p.sub(v.drawn).Magnitude;
 		v.drawn = p;
@@ -789,6 +831,8 @@ export class WorldView {
 		// Boxing gloves (Champ Rico): the punching fist shoots out toward the aim and snaps back,
 		// left and right in turn, while the other one tucks in a little (a jab-cross).
 		if (v.parts.gloves) this.punchGloves(v);
+		// Pixel katanas (Three-Blade Ronin): the hand swords slash.
+		if (v.parts.swords) this.slashSwords(v);
 		const k = 1.5; // HERO_SCALE: world px per picture px
 		const bx = p.X + math.cos(v.aim) * push * k;
 		const by = p.Y + math.sin(v.aim) * push * k * 0.6;
