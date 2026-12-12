@@ -583,7 +583,7 @@ interface ZoneBrain {
   /** Combo fields: what each tick does to foes inside (and the share of max HP it heals friends). */
   fxHit?: FxHit & { heal?: number };
   /** Combo drops: what lands when the zone runs out. */
-  fxEnd?: FxHit & { color: string };
+  fxEnd?: FxHit & { color: string; burst?: string };
   /** Combo fields that move with their caster. */
   follow?: boolean;
   /** SEVENTH FORM: the crackling lane (start, direction, length, width). */
@@ -1930,7 +1930,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           const a = aim + (n > 1 ? (i / (n - 1) - 0.5) * 1.6 : 0);
           const spot = this.fxSpot(id, p, st.at, a);
           const zid = this.addZone(`fxd:${st.look ?? "meteor"}:${st.color}`, spot.x, spot.y, st.radius, st.delay, { owner: id, every: Infinity, damage: 0 });
-          this.zoneBrains.get(zid)!.fxEnd = { dmg: st.dmg, stun: st.stun, slow: st.slow, root: st.root, knock: st.knock, color: st.color };
+          this.zoneBrains.get(zid)!.fxEnd = { dmg: st.dmg, stun: st.stun, slow: st.slow, root: st.root, knock: st.knock, color: st.color, burst: st.burst };
         }
         break;
       }
@@ -2014,7 +2014,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           if (qid !== id && (!st.radius || this.isFoe(id, qid) || Math.hypot(q.x - p.x, q.y - p.y) > st.radius)) return;
           q.barrier = Math.max(q.barrier, st.dur);
         });
-        this.addZone(`fx:shock:${st.color}`, p.x, p.y, st.radius ?? 30, 0.5, { owner: id, every: Infinity, damage: 0 });
+        this.addZone(`fx:${st.burst ?? "shock"}:${st.color}`, p.x, p.y, st.radius ?? 30, 0.5, { owner: id, every: Infinity, damage: 0 });
         break;
     }
   }
@@ -5068,7 +5068,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       if (z.life <= 0 && brain.fxEnd) {
         // A combo drop lands.
         this.fxArea(brain.owner, (x, y, r) => Math.hypot(x - z.x, y - z.y) <= z.radius + r, brain.fxEnd, { x: z.x, y: z.y });
-        this.addZone(`fx:burst:${brain.fxEnd.color}`, z.x, z.y, z.radius, 0.45, { owner: brain.owner, every: Infinity, damage: 0 });
+        this.addZone(`fx:${brain.fxEnd.burst ?? "burst"}:${brain.fxEnd.color}`, z.x, z.y, z.radius, 0.45, { owner: brain.owner, every: Infinity, damage: 0 });
       }
       if (z.life <= 0 && z.kind === "truck") {
         // The truck lands: everything under it is crushed and thrown back.

@@ -250,6 +250,24 @@ interface MeteorFx {
   hit: boolean;
   bits: { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; rock: boolean; life: number; age: number }[];
 }
+/** Sand Ninja's SAND TOMB (user request 2026-12-12): a sandstone sphinx falls on the foe and crumbles to sand. */
+interface SphinxFx {
+  x: number;
+  y: number;
+  r: number;
+  fall: number;
+  age: number;
+  hit: boolean;
+  flip: boolean;
+  img?: Phaser.GameObjects.Image;
+  bits: { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; c: number; life: number; age: number; dust: boolean }[];
+}
+const SPHINX_SCALE = 1.5; // 64x46 picture (art/props/sphinx_0..3.png), wider than the tomb
+const SPHINX_DROP = 300; // it starts this high above the spot
+const SPHINX_STAND = 0.55; // seconds it stands whole after landing
+const SPHINX_CRUMBLE = 0.9; // seconds it takes to crumble into a heap (frames 1-3)
+const SPHINX_HEAP = 0.8; // seconds the heap takes to blow away
+const SPHINX_SAND = [0xf4e2b0, 0xe6c88a, 0xd8b070, 0xc49a5a, 0xa87c44];
 const METEOR_AFTER = 2.6; // seconds the blast, smoke and scorch last after impact
 const METEOR_FROM_X = -170; // where it comes from, relative to the spot
 const METEOR_FROM_Y = -320;
@@ -506,6 +524,7 @@ export class GameScene extends Phaser.Scene {
   private flowFx: FlowFx[] = [];
   private spiritFx: SpiritFx[] = [];
   private meteorFx: MeteorFx[] = [];
+  private sphinxFx: SphinxFx[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
   /** ALIEN TRANSFORM's pick wheel: one icon and name per alien. */
   private formIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
@@ -1670,8 +1689,8 @@ export class GameScene extends Phaser.Scene {
           }
         }
         if (doveForm) this.drawDoves(view.bar, body.x, body.y - 12 * k);
-        else if (p.barrier > 0) {
-          // IMMORTAL: a dark-violet barrier around the Demon Lord; anyone else is under a golden HOLY SHIELD.
+        else if (p.barrier > 0 && p.hero !== "gaara") {
+          // (SAND SHIELD draws its own sand dome.) IMMORTAL: a dark-violet barrier around the Demon Lord; anyone else is under a golden HOLY SHIELD.
           const holy = heroOf(p.hero).skill.kind !== "immortal";
           view.bar.fillStyle(holy ? 0xffd23f : 0x9a4aff, 0.18 + 0.1 * pulse).fillCircle(body.x, body.y - 9 * k, 17 * k);
           view.bar.lineStyle(2, holy ? 0xfff0a0 : 0xd8a8ff, 0.7 + 0.3 * pulse).strokeCircle(body.x, body.y - 9 * k, 17 * k);
@@ -1995,7 +2014,8 @@ export class GameScene extends Phaser.Scene {
 
   private playSkillEffect(skill: SkillDef, x: number, y: number, aim: number, view?: PlayerView) {
     const cam = this.cameras.main;
-    if (view && !(view.heroId === "tanjiro" && skill === heroOf("tanjiro").skill2)) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
+    if (view?.heroId === "gaara") playHeroAttackFx(this, "gaara", x, y, aim); // SAND SHIELD / SAND TOMB: a puff of sand only; the skills draw their own sand
+    else if (view && !(view.heroId === "tanjiro" && skill === heroOf("tanjiro").skill2)) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
     if (view?.heroId === "madara" && skill === heroOf("madara").skill2) this.addSpiritFx(x, y, aim, view);
     if (view?.heroId === "tanjiro") this.addFlowFx(skill === heroOf("tanjiro").skill2 ? "dawn" : "tide", x, y, aim, view);
     if (view?.heroId === "zoro") this.addRoninFx(skill === heroOf("zoro").skill2 ? "cyclone" : "demon", x, y, aim, view);
@@ -2354,6 +2374,7 @@ export class GameScene extends Phaser.Scene {
     this.drawFlowFx(g, dt);
     this.drawSpiritFx(g, dt);
     this.drawMeteorAir(g, dt);
+    this.drawSphinxAir(g, dt);
     for (const e of this.effects) {
       const t = e.age / e.life;
       if (e.follow?.body.active) {
@@ -4782,6 +4803,96 @@ export class GameScene extends Phaser.Scene {
     this.spiritFx = keep;
   }
 
+  /** SAND TOMB on the ground: the sphinx's shadow growing as it falls, then a dark scuff of packed sand. */
+  private drawSphinxGround(g: Phaser.GameObjects.Graphics) {
+    for (const s of this.sphinxFx) {
+      const w = 64 * SPHINX_SCALE * 0.5;
+      if (!s.hit) {
+        const t = s.age / s.fall;
+        g.fillStyle(0x3a2810, 0.1 + 0.35 * t * t).fillEllipse(s.x, s.y + 2, w * 2 * (0.35 + 0.65 * t), w * 0.55 * (0.35 + 0.65 * t));
+        continue;
+      }
+      const at = s.age - s.fall;
+      const end = SPHINX_STAND + SPHINX_CRUMBLE + SPHINX_HEAP;
+      const k = Math.max(0, Math.min(1, (end - at) / 0.6));
+      g.fillStyle(0x6a4a24, 0.28 * k).fillEllipse(s.x, s.y + 2, w * 2.1, w * 0.62);
+    }
+  }
+
+  /** SAND TOMB in the air: the sphinx falls, slams down in a burst of sand, stands, then crumbles into a heap that blows away. */
+  private drawSphinxAir(g: Phaser.GameObjects.Graphics, dt: number) {
+    const end = SPHINX_STAND + SPHINX_CRUMBLE + SPHINX_HEAP;
+    this.sphinxFx = this.sphinxFx.filter((s) => {
+      if ((s.age += dt) < s.fall + end) return true;
+      s.img?.destroy();
+      return false;
+    });
+    const sand = () => SPHINX_SAND[Math.floor(Math.random() * SPHINX_SAND.length)];
+    for (const s of this.sphinxFx) {
+      if (!s.img) s.img = this.add.image(s.x, s.y, "sphinx_0").setOrigin(0.5, 0.93).setScale(SPHINX_SCALE).setFlipX(s.flip);
+      const img = s.img;
+      const half = 32 * SPHINX_SCALE;
+      if (s.age < s.fall) {
+        const t = s.age / s.fall;
+        const h = SPHINX_DROP * (1 - t * t); // speeds up as it falls
+        img.setPosition(s.x, s.y - h).setTexture("sphinx_0").setAlpha(Math.min(1, t * 4)).setDepth(905); // over the heroes: it comes down on top of the foe
+        // sand streaming off it as it falls
+        if (Math.random() < 0.8) s.bits.push({ x: s.x + (Math.random() - 0.5) * half * 1.6, y: s.y - h - Math.random() * 30, z: 0, vx: 0, vy: 40 + Math.random() * 40, vz: 0, size: 2, c: sand(), life: 0.5, age: 0, dust: false });
+      } else {
+        if (!s.hit) {
+          s.hit = true;
+          this.cameras.main.shake(360, 0.02);
+          for (let i = 0; i < 30; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 60 + Math.random() * 170;
+            s.bits.push({ x: s.x + Math.cos(a) * half * 0.6, y: s.y, z: 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5, vz: 70 + Math.random() * 170, size: 2 + (i % 4 === 0 ? 1 : 0), c: sand(), life: 0.8 + Math.random() * 0.4, age: 0, dust: false });
+          }
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+            const sp = 50 + Math.random() * 60;
+            s.bits.push({ x: s.x + Math.cos(a) * half * 0.5, y: s.y - 4, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.45, vz: 0, size: 9 + Math.random() * 7, c: sand(), life: 0.9 + Math.random() * 0.5, age: 0, dust: true });
+          }
+        }
+        const at = s.age - s.fall;
+        const crumble = (at - SPHINX_STAND) / SPHINX_CRUMBLE;
+        const frame = crumble <= 0 ? 0 : Math.min(3, 1 + Math.floor(crumble * 3));
+        const bounce = at < 0.12 ? Math.sin((at / 0.12) * Math.PI) * 3 : 0;
+        img.setPosition(s.x, s.y - bounce).setTexture(`sphinx_${frame}`).setDepth(905);
+        img.setAlpha(Math.max(0, Math.min(1, (end - at) / SPHINX_HEAP)));
+        // while it crumbles, grains pour down its sides and dust rises
+        if (crumble > 0 && crumble < 1.1) {
+          for (let i = 0; i < 3; i++) {
+            const top = 40 * SPHINX_SCALE * (1 - Math.min(1, crumble) * 0.8);
+            s.bits.push({ x: s.x + (Math.random() - 0.5) * half * 1.7, y: s.y, z: top * (0.4 + Math.random() * 0.6), vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 12, vz: Math.random() * 30, size: 2, c: sand(), life: 0.6, age: 0, dust: false });
+          }
+          if (Math.random() < 0.3) s.bits.push({ x: s.x + (Math.random() - 0.5) * half * 1.4, y: s.y - 6 - Math.random() * 20, z: 0, vx: (Math.random() - 0.5) * 30, vy: -14, vz: 0, size: 7 + Math.random() * 5, c: sand(), life: 0.9, age: 0, dust: true });
+        }
+      }
+      // sand grains (falling with gravity) and dust puffs (swelling and thinning)
+      s.bits = s.bits.filter((b) => (b.age += dt) < b.life);
+      for (const b of s.bits) {
+        const k = 1 - b.age / b.life;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.dust) {
+          b.vx *= 0.92;
+          b.vy *= 0.92;
+          g.fillStyle(b.c, 0.2 * k).fillCircle(b.x, b.y, b.size * (1 + (1 - k) * 0.6));
+          continue;
+        }
+        if (b.vz !== 0 || b.z > 0) {
+          b.z = Math.max(0, b.z + b.vz * dt);
+          b.vz = b.z > 0 ? b.vz - 520 * dt : 0;
+          if (b.z === 0) {
+            b.vx *= 0.6;
+            b.vy *= 0.6;
+          }
+        }
+        g.fillStyle(b.c, Math.min(1, k * 1.5)).fillRect(b.x - b.size / 2, b.y - b.z - b.size / 2, b.size, b.size);
+      }
+    }
+  }
+
   /** SKY METEOR on the ground: the growing shadow and warning ring, then the scorched crater. */
   private drawMeteorGround(g: Phaser.GameObjects.Graphics) {
     const now = this.time.now;
@@ -5059,6 +5170,7 @@ export class GameScene extends Phaser.Scene {
     sky.clear();
     this.drawCraterGround(floor, _dt);
     this.drawMeteorGround(floor);
+    this.drawSphinxGround(floor);
     const now = this.time.now;
     if (state.timeStop > 0) floor.fillStyle(0x1a2050, 0.45).fillRect(0, 0, WORLD_W, WORLD_H);
     if (state.timeStop > 0 && !this.wasTimeStopped) this.cameras.main.flash(200, 200, 210, 255);
@@ -5078,6 +5190,18 @@ export class GameScene extends Phaser.Scene {
         this.zoltraks.add(id);
         const [, , , angS, lenS] = z.kind.split(":");
         this.playZoltrak(z.x, z.y, Number(angS), Number(lenS));
+      }
+      if (z.kind.startsWith("fxd:sphinx:") && !this.zoltraks.has(id)) {
+        this.zoltraks.add(id);
+        // it faces away from the Sand Ninja who called it
+        let from: any;
+        let best = Infinity;
+        state.players.forEach((q: any) => {
+          const d = q.hero === "gaara" ? Math.hypot(q.x - z.x, q.y - z.y) : Infinity;
+          if (d < best) [best, from] = [d, q];
+        });
+        this.sphinxFx.push({ x: z.x, y: z.y, r: z.radius, fall: Math.max(0.2, z.life), age: 0, hit: false, flip: !!from && from.x > z.x, bits: [] });
+        if (this.sphinxFx.length > 3) this.sphinxFx.shift()?.img?.destroy();
       }
       if (z.kind.startsWith("fxd:skymeteor:") && !this.zoltraks.has(id)) {
         this.zoltraks.add(id);

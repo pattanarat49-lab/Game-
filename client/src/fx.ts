@@ -21,6 +21,127 @@ const rnd = (i: number) => {
   return x - Math.floor(x);
 };
 
+/** Sand Ninja's sand: only sand tones, from pale dune to wet shade. */
+const SAND = [0xf4e2b0, 0xe6c88a, 0xd8b070, 0xc49a5a, 0xa87c44];
+const sandTone = (i: number) => SAND[Math.floor(rnd(i * 3.7 + 1) * SAND.length) % SAND.length];
+
+/**
+ * SAND SHIELD (Sand Ninja, user request 2026-12-12: sand colours only, no rings): while the 2s block lasts a dome of
+ * sand grains whirls round him on tilted orbits (the back half behind him, the front half in front); then it loosens
+ * into three spiralling streams of sand and dust that sweep the ground round him until the 4s end.
+ */
+function drawSandShield(floor: G, sky: G, x: number, y: number, r: number, age: number, life: number) {
+  const fade = Math.max(0, Math.min(1, age / 0.15, life / 0.5));
+  const cy = y - 12;
+  const BLOCK = 2; // the shield's 2s (heroes2.ts gaara SAND SHIELD)
+  const open = Math.max(0, Math.min(1, (age - (BLOCK - 0.25)) / 0.45)); // 0 = closed dome, 1 = ground swirl
+  const rise = Math.min(1, age / 0.3); // grains fly up out of the ground at the start
+  if (open < 1) {
+    const R = 24 * (0.55 + 0.45 * rise) + open * (r - 24);
+    for (let i = 0; i < 120; i++) {
+      const dir = i % 3 === 0 ? -1 : 1;
+      const w = (5 + rnd(i + 7) * 3) * dir;
+      const a = rnd(i) * Math.PI * 2 + w * age;
+      const e = (rnd(i + 3) * 1.25 - 0.1) * rise * (1 - open);
+      const ce = Math.cos(e);
+      const front = Math.sin(a) > 0;
+      const g = front ? sky : floor;
+      const px = x + Math.cos(a) * R * ce;
+      const py = cy + 12 * open - Math.sin(e) * R * 1.05 + Math.sin(a) * ce * R * 0.38;
+      // two fainter grains trailing behind each one show how fast the sand spins
+      const tone = sandTone(i);
+      for (let k = 1; k <= 2; k++) {
+        const b = a - 0.16 * k * dir;
+        g.fillStyle(tone, (front ? 0.5 : 0.3) * fade * (1 - k * 0.3)).fillRect(x + Math.cos(b) * R * ce - 0.5, cy + 12 * open - Math.sin(e) * R * 1.05 + Math.sin(b) * ce * R * 0.38 - 0.5, 1, 1);
+      }
+      const sz = front ? 2 + (i % 2) : 2;
+      g.fillStyle(front ? tone : SAND[3 + (i % 2)], (front ? 0.95 : 0.7) * fade).fillRect(px - sz / 2, py - sz / 2, sz, sz);
+    }
+    // a light veil of dust inside the dome
+    for (let i = 0; i < 5; i++) {
+      const a = rnd(i + 40) * Math.PI * 2 + age * 2.4;
+      sky.fillStyle(SAND[1 + (i % 3)], 0.13 * fade * (1 - open)).fillCircle(x + Math.cos(a) * R * 0.5, cy + Math.sin(a) * R * 0.3 - 4, 7 + rnd(i + 41) * 4);
+    }
+  }
+  if (open > 0) {
+    // three arms of sand spiralling round him across the ground, with dust drifting along them
+    const spin = age * 3.2;
+    for (let j = 0; j < 3; j++) {
+      for (let k = 0; k < 22; k++) {
+        const u = k / 21;
+        const d = r * (0.28 + 0.72 * u);
+        const a = spin * (1.4 - 0.6 * u) + (j * Math.PI * 2) / 3 + u * 2.1 + (rnd(j * 40 + k) - 0.5) * 0.25;
+        const px = x + Math.cos(a) * d;
+        const py = y - 2 + Math.sin(a) * d * 0.55 - Math.abs(Math.sin(age * 6 + k)) * 3 * (1 - u);
+        const tone = sandTone(j * 40 + k);
+        const al = open * fade * (0.95 - 0.5 * u);
+        const back = a - 0.12;
+        sky.fillStyle(tone, 0.45 * al).fillRect(x + Math.cos(back) * d - 0.5, y - 2 + Math.sin(back) * d * 0.55 - 0.5, 1, 1);
+        sky.fillStyle(tone, al).fillRect(px - 1, py - 1, k % 3 === 0 ? 3 : 2, 2);
+      }
+    }
+    // loose grains skipping over the ground
+    for (let i = 0; i < 24; i++) {
+      const a = rnd(i + 90) * Math.PI * 2 + age * (2 + rnd(i + 91));
+      const d = r * (0.2 + 0.85 * rnd(i + 92));
+      const hop = Math.abs(Math.sin(age * 7 + i)) * 5;
+      sky.fillStyle(sandTone(i + 90), 0.8 * open * fade).fillRect(x + Math.cos(a) * d - 1, y + Math.sin(a) * d * 0.55 - hop - 1, 2, 2);
+    }
+  }
+}
+
+/**
+ * SAND TOMB's grip (user request 2026-12-12): sand pours in over the ground from every side, piles up round the
+ * foe's feet and winds up its body in three tightening bands, until the sphinx lands (GameScene.drawSphinxFx).
+ */
+function drawSandTomb(floor: G, sky: G, x: number, y: number, r: number, age: number, life: number) {
+  const fade = Math.max(0, Math.min(1, age / 0.15, life / 0.2 + 0.4));
+  const grip = Math.min(1, age / 0.9);
+  // streams of sand rushing in from the edge
+  for (let i = 0; i < 36; i++) {
+    const u = (age * (1.3 + rnd(i) * 0.8) + rnd(i + 1)) % 1;
+    const a0 = rnd(i + 2) * Math.PI * 2;
+    const a = a0 + u * 1.2;
+    const d = r * 1.15 * (1 - u) + 6;
+    const px = x + Math.cos(a) * d;
+    const py = y + Math.sin(a) * d * 0.55;
+    const tone = sandTone(i);
+    for (let k = 1; k <= 2; k++) {
+      const b = a - 0.08 * k;
+      const e = d + 4 * k;
+      floor.fillStyle(tone, 0.55 * fade * (1 - k * 0.3)).fillRect(x + Math.cos(b) * e - 0.5, y + Math.sin(b) * e * 0.55 - 0.5, 1, 1);
+    }
+    floor.fillStyle(tone, 0.9 * fade).fillRect(px - 1, py - 1, 2, 2);
+  }
+  // a heap of sand building up round the feet
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rnd(i + 20);
+    const d = (6 + rnd(i + 21) * 7) * (0.5 + 0.5 * grip);
+    const s = (5 + rnd(i + 22) * 5) * (0.4 + 0.6 * grip);
+    floor.fillStyle(SAND[1 + (i % 4)], 0.85 * fade).fillCircle(x + Math.cos(a) * d, y + 1 + Math.sin(a) * d * 0.5, s);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = rnd(i + 30) * Math.PI * 2;
+    const d = rnd(i + 31) * 14 * grip;
+    floor.fillStyle(SAND[i % 3], fade).fillRect(x + Math.cos(a) * d - 1, y + Math.sin(a) * d * 0.5 - 2, 2, 2);
+  }
+  // bands of sand winding up the body, tighter and higher as the grip closes
+  const H = 30 * grip;
+  for (let j = 0; j < 3; j++) {
+    for (let k = 0; k < 26; k++) {
+      const t = k / 25;
+      const a = age * 7 + (j * Math.PI * 2) / 3 + t * 6.5;
+      const R = (15 - 5 * grip) * (1 - 0.25 * t);
+      const px = x + Math.cos(a) * R;
+      const py = y - t * H + Math.sin(a) * R * 0.35;
+      const front = Math.sin(a) > 0;
+      const g = front ? sky : floor;
+      const tone = sandTone(j * 30 + k);
+      g.fillStyle(front ? tone : SAND[3 + (k % 2)], (front ? 0.95 : 0.65) * fade).fillRect(px - 1.5, py - 1, front ? 3 : 2, 2);
+    }
+  }
+}
+
 function jagged(g: G, x0: number, y0: number, x1: number, y1: number, jitter: number, parts = 7) {
   const dx = x1 - x0;
   const dy = y1 - y0;
@@ -175,6 +296,21 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
       case "sunflame":
         // Flowing Blade's fire is drawn by the scene (drawFlowFx).
         break;
+      case "sandburst":
+        // Sand Ninja: sand bursts up out of the ground and rains back down, with puffs of dust (sand tones only).
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + rnd(i + 3);
+          const d = r * (0.2 + 0.75 * grow);
+          floor.fillStyle(SAND[1 + (i % 3)], 0.3 * t).fillCircle(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d * 0.55 - 3 * grow, r * (0.2 + 0.25 * grow));
+        }
+        for (let i = 0; i < 34; i++) {
+          const a = rnd(i) * Math.PI * 2;
+          const d = r * (0.15 + 1.05 * rnd(i + 1)) * Math.min(1, grow * 1.6);
+          const h = Math.sin(Math.min(1, grow * 1.2) * Math.PI) * (12 + rnd(i + 2) * 26);
+          const sz = i % 5 === 0 ? 3 : 2;
+          sky.fillStyle(sandTone(i), Math.min(1, t * 1.6)).fillRect(z.x + Math.cos(a) * d - sz / 2, z.y + Math.sin(a) * d * 0.55 - h - sz / 2, sz, sz);
+        }
+        break;
       case "vortex":
       case "psychic":
         // 100%: the user's explosion frames do the show (GameScene); just a faint purple floor here.
@@ -268,6 +404,7 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
   if (head === "fxd") {
     // Something falls on this spot: a warning circle on the ground, the thing coming down from the sky.
     const [, look, col] = parts;
+    if (look === "sphinx") return true; // SAND TOMB: the falling sand sphinx and its shadow are drawn by the scene
     const c = fxColor(col);
     const light = fxLight(c);
     const r = z.radius;
@@ -346,6 +483,14 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
     const r = z.radius;
     const fade = Math.max(0, Math.min(1, age / 0.3, z.life / 0.5));
     const spin = now / 900;
+    if (look === "sandshield") {
+      drawSandShield(floor, sky, z.x, z.y, r, age, z.life);
+      return true;
+    }
+    if (look === "sandtomb") {
+      drawSandTomb(floor, sky, z.x, z.y, r, age, z.life);
+      return true;
+    }
     if (look === "lotus") {
       // FROZEN LOTUS: the user's lotus picture blooms here (GameScene); a cold patch on the ground under it.
       floor.fillStyle(c, 0.16 * fade).fillCircle(z.x, z.y, r);

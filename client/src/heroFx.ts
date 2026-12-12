@@ -53,6 +53,7 @@ const OVERRIDES: Record<string, Partial<HeroFxStyle>> = {
   killua: { color: 0x7ad8ff, core: 0xffffff }, // blue lightning
   gojo: { color: 0x4aa8ff, core: 0xe0f4ff }, // blue and purple void
   piarre: { color: 0x3a9aff, core: 0xdff0ff, bits: ["fx_spark_01", "fx_star_06"], ring: "fx_circle_02" }, // blue punches (his "lightning-fast" jab read as yellow lightning)
+  gaara: { color: 0xd8b070, core: 0xe6c88a, bits: ["fx_dirt_02", "fx_smoke_07"], ring: "fx_circle_02" }, // sand (his name's "Ninja" read as purple shadow)
   omni: { color: 0x5aff6a, core: 0xe8ffe8, bits: ["fx_spark_05", "fx_star_06"], ring: "fx_circle_02" },
 };
 

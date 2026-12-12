@@ -341,12 +341,12 @@ const ROSTER = {
     ]]),
   gaara: hero("tank", "Sand Ninja", "Sand gourd", 130, shoot(orb("d8b070"), 22, 0.6, 200), "Sand bullets.",
     ["SAND TOMB", 8, "sand wraps the nearest foe and holds it, then crushes it.", [
-      { do: "field", at: "target", radius: 40, life: 1.4, tick: 0.5, look: "sand", color: "d8b070", dmg: 10, root: 1.5 },
-      { do: "drop", at: "target", delay: 1.4, radius: 45, look: "pillar", color: "d8b070", dmg: 70 },
+      { do: "field", at: "target", radius: 40, life: 1.4, tick: 0.5, look: "sandtomb", color: "d8b070", dmg: 10, root: 1.5 },
+      { do: "drop", at: "target", delay: 1.4, radius: 45, look: "sphinx", burst: "sandburst", color: "d8b070", dmg: 70 },
     ]],
     ["SAND SHIELD", 10, "sand blocks all damage for 2s and swirls around him for 4s, slowing foes.", [
-      { do: "shield", dur: 2, color: "d8b070" },
-      { do: "field", at: "self", follow: true, radius: 50, life: 4, tick: 0.5, look: "sand", color: "d8b070", dmg: 6, slow: 1 },
+      { do: "shield", dur: 2, burst: "sandburst", color: "d8b070" },
+      { do: "field", at: "self", follow: true, radius: 50, life: 4, tick: 0.5, look: "sandshield", color: "d8b070", dmg: 6, slow: 1 },
     ]]),
   levi: hero("assassin", "Captain Blade", "Strongest soldier", 90, blade(24, 0.35), "Fast twin-blade cuts.",
     ["SPINNING CUT", 6, "rushes through the lane and spins where he lands.", [

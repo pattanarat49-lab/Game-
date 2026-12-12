@@ -548,8 +548,10 @@ export class WorldView {
 		v.skill2Seq = seqs[2][0];
 		const flags = r[P.flags] as number;
 		v.pic.Enabled = true;
-		v.ring.Color = (flags & FLAG.barrier) !== 0 ? Color3.fromHex("facc15") : new Color3(0, 0, 0);
-		v.ring.Material = (flags & FLAG.barrier) !== 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
+		// a gold glow under a shielded hero (SAND SHIELD draws its own sand dome instead)
+		const glow = (flags & FLAG.barrier) !== 0 && r[P.hero] !== "gaara";
+		v.ring.Color = glow ? Color3.fromHex("facc15") : new Color3(0, 0, 0);
+		v.ring.Material = glow ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
 	}
 
 	private newHero(id: string, r: Row, mine: boolean, look: string): HeroView {
