@@ -115,6 +115,8 @@ export class WImage {
 	holder?: Frame;
 	bits: [Frame, Color3, number][] = [];
 	shown = "";
+	/** Pictures built earlier for other looks, hidden (see sync). */
+	built = new Map<string, [Frame, [Frame, Color3, number][]]>();
 	lastAlpha = -1;
 	lastVisible = true;
 
@@ -288,11 +290,26 @@ export class WImage {
 			return;
 		}
 		if (look !== this.shown) {
+			// Pictures already built for this image are kept (hidden) so frame-by-frame animations
+			// (COCKROACH SHOT's scuttling legs) swap back and forth without rebuilding Frames.
+			if (this.holder && this.shown !== "") {
+				this.holder.Visible = false;
+				this.built.set(this.shown, [this.holder, this.bits]);
+				if (this.built.size() > 6) {
+					for (const [k, [h]] of this.built) if (k !== look) h.Destroy();
+					this.built.clear();
+				}
+			}
 			this.shown = look;
-			this.holder?.Destroy();
+			this.holder = undefined;
 			this.bits = [];
-			const tpl = template(key, this.flipX, this.flipY);
-			if (tpl) {
+			const done = this.built.get(look);
+			const tpl = done ? undefined : template(key, this.flipX, this.flipY);
+			if (done) {
+				[this.holder, this.bits] = done;
+				this.holder.Visible = true;
+				this.built.delete(look);
+			} else if (tpl) {
 				const h = tpl.Clone();
 				const t = this.tint !== undefined ? hexColor(this.tint) : undefined;
 				const add = this.blend === 1;
@@ -320,7 +337,7 @@ export class WImage {
 				}
 				h.Parent = gui;
 				this.holder = h;
-			} else this.holder = undefined;
+			}
 			this.lastAlpha = -1;
 		}
 		if (bad(this.x, this.y, this.scaleX, this.scaleY, this.rotation, this.alpha)) {

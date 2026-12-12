@@ -168,6 +168,10 @@ interface Crater {
   /** Dust puffs rolling out along the ground. */
   dust: { a: number; d: number; r: number }[];
 }
+const ROACH_SCALE = 2 / 3; // COCKROACH SHOT roach art: 2 screen px per art px, like the heroes
+const ROACH_ORIGIN_X = 13.5 / 36; // body centre in the 36x28 roach picture
+const ROACH_STEPS = 24; // leg frames per second (4-frame tripod gait)
+const ROACH_WOBBLE = 1.6; // px the body zig-zags side to side
 const CRATER_R = 42; // pit radius (px); cracks reach ~2.5x
 const CRATER_LIFE = 5; // seconds the crater stays, fading over the last 1.5s
 const CRATER_FLAT = 0.82; // the pit is a little flatter than round (seen from above, slightly tilted)
@@ -5773,7 +5777,8 @@ export class GameScene extends Phaser.Scene {
       let sprite = this.bullets.get(id);
       if (!sprite) {
         const hawk = b.kind.startsWith("fxo:hawkwave");
-        const texture = hawk ? "hawkwave_3" : b.kind.startsWith("fxo:") ? fxShotTexture(this, b.kind) : b.kind.startsWith("note:") ? this.noteTexture(b.kind) : b.kind.startsWith("card") ? b.kind : BULLET_TEXTURE[b.kind] ?? "snipe";
+        const roach = b.kind.startsWith("fxo:roach");
+        const texture = hawk ? "hawkwave_3" : roach ? "roach_0" : b.kind.startsWith("fxo:") ? fxShotTexture(this, b.kind) : b.kind.startsWith("note:") ? this.noteTexture(b.kind) : b.kind.startsWith("card") ? b.kind : BULLET_TEXTURE[b.kind] ?? "snipe";
         sprite = this.add.image(b.x, b.y, texture).setDepth(900).setData("kind", b.kind);
         if (b.kind === "wave" || b.kind === "snipe" || b.kind === "bullet" || b.kind === "slash" || b.kind === "godslash" || b.kind === "laser" || b.kind === "knife") sprite.setRotation(Math.atan2(b.vy, b.vx));
         if (b.kind.startsWith("card")) sprite.setScale(1.3);
@@ -5789,7 +5794,12 @@ export class GameScene extends Phaser.Scene {
         if (b.kind === "bigarrow") sprite.setScale(1.3);
         if (b.kind === "leafstorm") sprite.setScale(2);
         if (b.kind === "bluebolt") sprite.setScale(1.3);
-        if (b.kind.startsWith("fxo:blade") || b.kind.startsWith("fxo:spike") || b.kind.startsWith("fxo:roach")) sprite.setRotation(Math.atan2(b.vy, b.vx));
+        if (b.kind.startsWith("fxo:blade") || b.kind.startsWith("fxo:spike") || roach) sprite.setRotation(Math.atan2(b.vy, b.vx));
+        if (roach) {
+          // COCKROACH SHOT: a real-looking roach (art/props/roach_N.png, facing right), pivot on its body.
+          sprite.setOrigin(ROACH_ORIGIN_X, 0.5).setScale(ROACH_SCALE * (0.85 + Math.random() * 0.3)).setDepth(899);
+          sprite.setData("t", Math.random()).setData("seed", Math.random() * 6.28).setData("ox", 0).setData("oy", 0);
+        }
         if (b.kind.startsWith("note:")) sprite.setScale(1.2);
         if (hawk) {
           // BLACK BLADE WAVE: the user's crimson thrust, launched with its wind-up frames where it leaves the blade.
@@ -5810,6 +5820,24 @@ export class GameScene extends Phaser.Scene {
       if (b.kind === "missile") {
         sprite.setRotation(Math.atan2(b.vy, b.vx)); // homing missiles turn as they chase
         if (Math.random() < 0.4) this.sparks.explode(1, sprite.x - b.vx * 0.03, sprite.y - b.vy * 0.03);
+      }
+      if (b.kind.startsWith("fxo:roach")) {
+        // Scuttle: legs cycle fast, the body zig-zags a little and the heading twitches.
+        const ox = sprite.getData("ox") as number;
+        const oy = sprite.getData("oy") as number;
+        sprite.x -= ox;
+        sprite.y -= oy;
+        const t = (sprite.getData("t") as number) + dt;
+        const seed = sprite.getData("seed") as number;
+        sprite.setData("t", t);
+        sprite.setTexture(`roach_${Math.floor(t * ROACH_STEPS) % 4}`);
+        const heading = Math.atan2(b.vy, b.vx);
+        const side = Math.sin(t * 17 + seed) * ROACH_WOBBLE;
+        sprite.setRotation(heading + Math.cos(t * 17 + seed) * 0.28);
+        sprite.setData("ox", -Math.sin(heading) * side).setData("oy", Math.cos(heading) * side);
+        sprite.x += (b.x - sprite.x) * 0.2 - Math.sin(heading) * side;
+        sprite.y += (b.y - sprite.y) * 0.2 + Math.cos(heading) * side;
+        return;
       }
       sprite.x += (b.x - sprite.x) * 0.2;
       sprite.y += (b.y - sprite.y) * 0.2;
