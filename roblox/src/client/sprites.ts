@@ -125,8 +125,12 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 			}
 			const [legTop, split, footL, footR, headEnd] = sp.walk;
 			for (const r of runsOf(sp)) {
-				if (r.y < headEnd) addRun(groups.Head, sp, r.x, r.y, r.len, r.color, mirrored);
-				else if (r.y < legTop) addRun(groups.Body, sp, r.x, r.y, r.len, r.color, mirrored);
+				if (r.y < headEnd) {
+					addRun(groups.Head, sp, r.x, r.y, r.len, r.color, mirrored);
+					// The body takes the head's last row too (as the web game's makeWalkFrames does), so a head
+					// that lags a pixel above the body on a contact pose never leaves a see-through line at the neck.
+					if (r.y === headEnd - 1) addRun(groups.Body, sp, r.x, r.y, r.len, r.color, mirrored);
+				} else if (r.y < legTop) addRun(groups.Body, sp, r.x, r.y, r.len, r.color, mirrored);
 				else {
 					// Leg rows: cut the run where the left leg, the right leg and anything at the sides meet.
 					const cuts: [number, number, GroupName][] = [[0, footL, "Side"], [footL, split, "LegL"], [split, footR, "LegR"], [footR, sp.w, "Side"]];
