@@ -412,7 +412,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"key": "E",
 				"name": "SPIRIT ARMOR",
 				"cd": "CD 14s",
-				"text": "A blue spirit armour: half damage taken for 4s, and its arm swings ahead.",
+				"text": "A purple flaming spirit armour: half damage taken for 4s, and its arm swings ahead.",
 				"num": "-50% damage taken for 4s · Damage 37"
 			}
 		]

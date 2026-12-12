@@ -321,9 +321,9 @@ const ROSTER = {
     ["SKY METEOR", 12, "a meteor falls on the aimed spot.", [
       { do: "drop", at: 160, delay: 1.2, radius: 80, look: "meteor", color: "8a5a3a", dmg: 120, stun: 0.5 },
     ]],
-    ["SPIRIT ARMOR", 14, "a blue spirit armour: half damage taken for 4s, and its arm swings ahead.", [
-      { do: "buff", dur: 4, armor: 0.5, color: "3060ff" },
-      { do: "cone", wait: 0.2, range: 120, arc: 1.3, color: "3060ff", dmg: 40 },
+    ["SPIRIT ARMOR", 14, "a purple flaming spirit armour: half damage taken for 4s, and its arm swings ahead.", [
+      { do: "buff", dur: 4, armor: 0.5, color: "8a40ff" },
+      { do: "cone", wait: 0.2, range: 120, arc: 1.3, color: "8a40ff", dmg: 40 },
     ]]),
   obito: hero("assassin", "Masked Ninja", "Man behind the mask", 100, blade(26, 0.4), "Kunai cuts.",
     ["PHASE", 9, "everything passes through him for 1.5s, and he moves 30% faster.", [

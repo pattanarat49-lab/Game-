@@ -198,6 +198,30 @@ const DEMON_LEN = 150; // DEMON CUT's dash (heroes2.ts)
 const DEMON_LIFE = 0.95;
 const CYCLONE_LIFE = 1.8;
 
+/** Ancient Warlord's SPIRIT ARMOR (user request 2026-12-12): a see-through purple flaming spirit
+ *  warrior behind him (art/props/spiritaura.png, from the user's picture) and a purple-flame arm swing. */
+interface SpiritFx {
+  x: number;
+  y: number;
+  aim: number;
+  age: number;
+  follow?: PlayerView;
+  img?: Phaser.GameObjects.Image;
+  swung: boolean;
+  embers: { x: number; y: number; vx: number; vy: number; life: number; age: number; size: number }[];
+}
+const SPIRIT_LIFE = 4; // the buff's 4s (heroes2.ts madara SPIRIT ARMOR)
+const SPIRIT_SCALE = 1; // 64x48 picture: a bit bigger than the hero, its head above his
+const SPIRIT_ALPHA = 0.5; // medium see-through
+const SPIRIT_SWING = 0.2; // the arm swing lands with the cone (wait 0.2)
+const SPIRIT_RANGE = 120; // the cone's reach
+const SPIRIT_ARC = 1.3;
+const SPIRIT_DARK = 0x2a0f5a;
+const SPIRIT_MID = 0x6a2cd8;
+const SPIRIT_BRIGHT = 0x9a5cff;
+const SPIRIT_LIGHT = 0xc8a8ff;
+const SPIRIT_CORE = 0xf6eeff;
+
 /** Effects fired out from the hero: drawn only up to the first wall (user request 2026-10-11). */
 const WALL_CUT_FX = new Set<Effect["kind"]>(["jab", "line", "gatling", "bluelaser", "purple", "kick", "tkick"]);
 
@@ -436,6 +460,7 @@ export class GameScene extends Phaser.Scene {
   private fx!: Phaser.GameObjects.Graphics;
   private craters: Crater[] = [];
   private roninFx: RoninFx[] = [];
+  private spiritFx: SpiritFx[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
   /** ALIEN TRANSFORM's pick wheel: one icon and name per alien. */
   private formIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
@@ -1926,6 +1951,7 @@ export class GameScene extends Phaser.Scene {
   private playSkillEffect(skill: SkillDef, x: number, y: number, aim: number, view?: PlayerView) {
     const cam = this.cameras.main;
     if (view) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
+    if (view?.heroId === "madara" && skill === heroOf("madara").skill2) this.addSpiritFx(x, y, aim, view);
     if (view?.heroId === "zoro") this.addRoninFx(skill === heroOf("zoro").skill2 ? "cyclone" : "demon", x, y, aim, view);
     switch (skill.kind) {
       case "combo": {
@@ -2279,6 +2305,7 @@ export class GameScene extends Phaser.Scene {
     this.drawStuns(g);
     this.drawCraterAir(g);
     this.drawRoninFx(g, dt);
+    this.drawSpiritFx(g, dt);
     for (const e of this.effects) {
       const t = e.age / e.life;
       if (e.follow?.body.active) {
@@ -4344,6 +4371,131 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** FINAL BLOW hits the ground: a big pit, cracks, rocks flying, dust rolling out. */
+  /** Ancient Warlord casts SPIRIT ARMOR: the spirit rises behind him and its flaming arm swings ahead. */
+  private addSpiritFx(x: number, y: number, aim: number, view?: PlayerView) {
+    for (const f of this.spiritFx) if (f.follow === view) f.age = SPIRIT_LIFE; // a recast replaces the old spirit
+    this.spiritFx.push({ x, y, aim, age: 0, follow: view, swung: false, embers: [] });
+    this.cameras.main.shake(140, 0.006);
+  }
+
+  private drawSpiritFx(g: Phaser.GameObjects.Graphics, dt: number) {
+    const cam = this.cameras.main;
+    const keep: SpiritFx[] = [];
+    for (const f of this.spiritFx) {
+      f.age += dt;
+      const body = f.follow?.body.active ? f.follow.body : undefined;
+      if (f.age >= SPIRIT_LIFE || !body) {
+        f.img?.destroy();
+        f.img = undefined;
+        continue;
+      }
+      keep.push(f);
+      const t = f.age;
+      const bx = body.x;
+      const by = body.y;
+      // The spirit warrior behind him: rises in, breathes, fades out at the end.
+      if (!f.img) f.img = this.add.image(bx, by, "spiritaura").setOrigin(0.5, 1);
+      const rise = Math.min(1, t / 0.3);
+      const fade = Math.min(rise, Math.min(1, (SPIRIT_LIFE - t) / 0.4));
+      const breathe = 1 + 0.025 * Math.sin(t * 6);
+      f.img.setPosition(bx, by - 2 + (1 - rise) * 10);
+      f.img.setScale(SPIRIT_SCALE * (0.8 + 0.2 * rise) * breathe, SPIRIT_SCALE * (0.6 + 0.4 * rise) * breathe);
+      f.img.setAlpha(SPIRIT_ALPHA * fade);
+      f.img.setDepth(by - 15); // just behind the hero
+      // Purple flames licking up off its shoulders and head.
+      const w = 64 * SPIRIT_SCALE;
+      const h = 48 * SPIRIT_SCALE;
+      const top = by - 2 - h;
+      for (let i = 0; i < 9; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const k = Math.floor(i / 2) / 4; // 0..1 from the head out to the arms
+        const fx = bx + side * (3 + k * w * 0.46);
+        const fy = top + (k < 0.2 ? 0 : h * (0.22 + k * 0.12));
+        const flick = 0.5 + 0.5 * Math.sin(t * 13 + i * 1.7);
+        const len = (7 + 6 * flick) * fade;
+        const lean = Math.sin(t * 5 + i) * 2;
+        g.fillStyle(SPIRIT_MID, 0.45 * fade).fillTriangle(fx - 3, fy, fx + 3, fy, fx + lean, fy - len);
+        g.fillStyle(SPIRIT_LIGHT, 0.55 * fade).fillTriangle(fx - 1.2, fy, fx + 1.2, fy, fx + lean * 0.7, fy - len * 0.6);
+      }
+      // Glowing eyes over the hero's head.
+      const eyeY = top + h * 0.17;
+      g.fillStyle(SPIRIT_CORE, 0.85 * fade).fillRect(bx - 4, eyeY, 3, 1.5).fillRect(bx + 1, eyeY, 3, 1.5);
+      if (Math.random() < 0.35 * fade) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+        f.embers.push({ x: bx + Math.cos(a) * w * 0.4, y: by - h * 0.4 + Math.sin(a) * h * 0.3, vx: (Math.random() - 0.5) * 10, vy: -25 - Math.random() * 20, life: 0.7, age: 0, size: 1.5 });
+      }
+      // The spirit's arm swings: a giant crescent of purple fire sweeps across the cone.
+      const st = t - SPIRIT_SWING;
+      if (st >= 0 && st < 0.75) {
+        if (!f.swung) {
+          f.swung = true;
+          cam.shake(260, 0.014);
+          cam.flash(110, 150, 70, 255);
+          for (let i = 0; i < 26; i++) {
+            const a = f.aim + (Math.random() - 0.5) * SPIRIT_ARC;
+            const r = 30 + Math.random() * SPIRIT_RANGE * 0.85;
+            const sp = 60 + Math.random() * 120;
+            f.embers.push({ x: bx + Math.cos(a) * r, y: by - 6 + Math.sin(a) * r * RONIN_FLAT, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * RONIN_FLAT - 40, life: 0.5 + Math.random() * 0.4, age: 0, size: 2 + Math.random() * 2 });
+          }
+        }
+        const sweep = Math.min(1, st / 0.16);
+        const ease = 1 - (1 - sweep) ** 3;
+        const gone = st < 0.25 ? 1 : Math.max(0, 1 - (st - 0.25) / 0.5);
+        const cx = bx;
+        const cy = by - 6;
+        const a0 = f.aim - SPIRIT_ARC / 2;
+        const span = SPIRIT_ARC * ease;
+        const R = SPIRIT_RANGE * (0.85 + 0.15 * ease);
+        // the scorched fan it leaves, then the blade of fire in layers
+        if (span > 0.05) {
+          const fan = [{ x: cx, y: cy }];
+          for (let i = 0; i <= 10; i++) fan.push({ x: cx + Math.cos(a0 + (span * i) / 10) * R, y: cy + Math.sin(a0 + (span * i) / 10) * R * RONIN_FLAT });
+          g.fillStyle(SPIRIT_DARK, 0.28 * gone).fillPoints(fan, true);
+        }
+        this.crescent(g, cx, cy, R, a0, span, 34, SPIRIT_DARK, 0.5 * gone);
+        this.crescent(g, cx, cy, R, a0, span, 22, SPIRIT_MID, 0.7 * gone);
+        this.crescent(g, cx, cy, R - 4, a0, span, 11, SPIRIT_BRIGHT, 0.85 * gone);
+        this.crescent(g, cx, cy, R - 7, a0 + span * 0.15, span * 0.85, 4, SPIRIT_CORE, gone);
+        // flames rising along the swept arc
+        for (let i = 0; i < 12; i++) {
+          const k = (i + 0.5) / 12;
+          if (k > ease) break;
+          const a = a0 + SPIRIT_ARC * k;
+          const r = R - 10 + Math.sin(i * 2.1) * 8;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r * RONIN_FLAT;
+          const len = (14 + 10 * Math.abs(Math.sin(i * 1.3 + st * 18))) * gone;
+          g.fillStyle(SPIRIT_MID, 0.6 * gone).fillTriangle(px - 5, py, px + 5, py, px, py - len);
+          g.fillStyle(SPIRIT_LIGHT, 0.8 * gone).fillTriangle(px - 2, py, px + 2, py, px, py - len * 0.6);
+        }
+        // the clawed hand at the leading edge of the swing
+        if (st < 0.3) {
+          const a = a0 + span;
+          const hx = cx + Math.cos(a) * R;
+          const hy = cy + Math.sin(a) * R * RONIN_FLAT;
+          g.fillStyle(SPIRIT_BRIGHT, 0.5 * gone).fillCircle(hx, hy, 13);
+          g.fillStyle(SPIRIT_LIGHT, 0.8 * gone).fillCircle(hx, hy, 7);
+          g.fillStyle(SPIRIT_CORE, gone).fillCircle(hx, hy, 3);
+        }
+        // a shock ring out of the spirit
+        const ring = Math.min(1, st / 0.4);
+        g.lineStyle(3, SPIRIT_BRIGHT, 0.7 * (1 - ring)).strokeEllipse(cx, by, 30 + ring * SPIRIT_RANGE * 1.4, (30 + ring * SPIRIT_RANGE * 1.4) * RONIN_FLAT);
+      }
+      // embers: fly, rise, shrink
+      f.embers = f.embers.filter((e) => (e.age += dt) < e.life);
+      for (const e of f.embers) {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.vx *= 0.92;
+        e.vy = e.vy * 0.92 - 30 * dt;
+        const k = 1 - e.age / e.life;
+        const sz = e.size * (0.4 + 0.6 * k);
+        g.fillStyle(k > 0.5 ? SPIRIT_LIGHT : SPIRIT_BRIGHT, 0.9 * k).fillRect(e.x - sz / 2, e.y - sz / 2, sz, sz);
+      }
+    }
+    this.spiritFx = keep;
+  }
+
   private addCrater(x: number, y: number) {
     const rim: number[] = [];
     for (let i = 0; i < 18; i++) rim.push(0.86 + Math.random() * 0.24);
