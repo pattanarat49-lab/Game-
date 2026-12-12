@@ -173,8 +173,7 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
     const grow = 1 - t;
     switch (look) {
       case "sunflame":
-        // Flowing Blade's fire is drawn by the scene (drawFlowFx); only the scorched glow on the floor here.
-        floor.fillStyle(c, 0.1 * t).fillCircle(z.x, z.y, r);
+        // Flowing Blade's fire is drawn by the scene (drawFlowFx).
         break;
       case "vortex":
       case "psychic":

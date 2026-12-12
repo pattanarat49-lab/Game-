@@ -213,6 +213,7 @@ const TIDE_W = 36;
 const TIDE_LIFE = 1.2;
 const DAWN_R = 50; // DAWN DANCE's ring (heroes2.ts)
 const DAWN_LIFE = 5; // its boost lasts 5s
+const DAWN_FLAMES = 42;
 const WATER_DEEP = 0x0a4fc0;
 const WATER = 0x2a8cff;
 const WATER_LIGHT = 0x8fd6ff;
@@ -1698,7 +1699,7 @@ export class GameScene extends Phaser.Scene {
         const fxb1 = p.buff > 0 ? fxBuffStep(heroOf(p.hero).skill) : undefined;
         if (fxb1) drawFxAura(view.bar, fxb1, body.x, body.y, k, this.time.now);
         const fxb2 = p.active2 > 0 ? fxBuffStep(skill2) : undefined;
-        if (fxb2 && p.hero !== "madara") drawFxAura(view.bar, fxb2, body.x, body.y, k, this.time.now); // SPIRIT ARMOR has its spirit instead
+        if (fxb2 && p.hero !== "madara" && p.hero !== "tanjiro") drawFxAura(view.bar, fxb2, body.x, body.y, k, this.time.now); // SPIRIT ARMOR has its spirit instead
         if (p.buff > 0 && heroOf(p.hero).skill.kind === "rage") {
           // BLOOD RAGE: red heat rising off him.
           view.bar.lineStyle(2, 0xff2a2a, 0.5 + 0.5 * pulse).strokeEllipse(body.x, body.y + 1, 22 * k, 8 * k);
@@ -1990,7 +1991,7 @@ export class GameScene extends Phaser.Scene {
 
   private playSkillEffect(skill: SkillDef, x: number, y: number, aim: number, view?: PlayerView) {
     const cam = this.cameras.main;
-    if (view) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
+    if (view && !(view.heroId === "tanjiro" && skill === heroOf("tanjiro").skill2)) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
     if (view?.heroId === "madara" && skill === heroOf("madara").skill2) this.addSpiritFx(x, y, aim, view);
     if (view?.heroId === "tanjiro") this.addFlowFx(skill === heroOf("tanjiro").skill2 ? "dawn" : "tide", x, y, aim, view);
     if (view?.heroId === "zoro") this.addRoninFx(skill === heroOf("zoro").skill2 ? "cyclone" : "demon", x, y, aim, view);
@@ -4434,14 +4435,16 @@ export class GameScene extends Phaser.Scene {
       const hh = h * s;
       const ww = w * (0.35 + 0.65 * s);
       const pts: { x: number; y: number }[] = [];
-      const n = 5;
-      for (let i = 0; i <= n; i++) {
-        const k = i / n;
-        pts.push({ x: x - ww * Math.pow(1 - k, 0.7) + sway * k * k, y: y - hh * k });
+      // a teardrop: full and round low down, curling to a thin licking tip
+      const body = (k: number) => ww * Math.sin(Math.PI * (0.5 + 0.5 * k)) ** 0.6 * (1 - 0.15 * k);
+      const n2 = 7;
+      for (let i = 0; i <= n2; i++) {
+        const k = i / n2;
+        pts.push({ x: x - body(k) + sway * k * k + Math.sin(k * 3.5) * sway * 0.25, y: y - hh * k });
       }
-      for (let i = n - 1; i >= 0; i--) {
-        const k = i / n;
-        pts.push({ x: x + ww * Math.pow(1 - k, 0.7) + sway * k * k, y: y - hh * k });
+      for (let i = n2 - 1; i >= 0; i--) {
+        const k = i / n2;
+        pts.push({ x: x + body(k) + sway * k * k + Math.sin(k * 3.5) * sway * 0.25, y: y - hh * k });
       }
       for (let i = 1; i < 4; i++) {
         const b = (i / 4) * Math.PI;
@@ -4588,30 +4591,34 @@ export class GameScene extends Phaser.Scene {
           }
         }
       }
-      // the flash and heat ring of the cut
-      if (t < 0.45) {
-        const k = t / 0.45;
-        g.fillStyle(FIRE_LIGHT, 0.35 * (1 - k)).fillEllipse(cx, cy + 4, 46 * (1 - k * 0.5), 46 * (1 - k * 0.5) * RONIN_FLAT);
-        g.lineStyle(4 * (1 - k) + 1, FIRE_MID, 0.85 * (1 - k)).strokeEllipse(cx, cy + 5, 60 + 80 * easeOut(k), (60 + 80 * easeOut(k)) * RONIN_FLAT);
+      // a white-hot flash where he stands as the cut starts
+      if (t < 0.25) {
+        const k = t / 0.25;
+        g.fillStyle(FIRE_LIGHT, 0.3 * (1 - k)).fillCircle(cx, cy, 16 * (1 - k * 0.5));
       }
-      // the ring of fire left burning on the ground where the blade went
-      if (t > 0.12 && t < 1.7) {
-        const rt = t - 0.12;
-        const life = Math.min(1, rt / 0.2) * (t < 1.2 ? 1 : 1 - (t - 1.2) / 0.5);
-        g.fillStyle(FIRE, 0.12 * life).fillEllipse(cx, cy + 5, DAWN_R * 2, DAWN_R * 2 * RONIN_FLAT);
-        // the burning band on the ground: a wide red glow, an orange bed of embers, a hot yellow line
-        g.lineStyle(9, FIRE_DEEP, 0.35 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
-        g.lineStyle(5, FIRE, 0.6 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
-        g.lineStyle(1.6, FIRE_LIGHT, 0.8 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
-        const n = 22;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + 0.2;
-          const fx = cx + Math.cos(a) * DAWN_R * 0.9;
-          const fy = cy + 5 + Math.sin(a) * DAWN_R * 0.9 * RONIN_FLAT;
-          const flick = 0.75 + 0.25 * Math.sin(t * 22 + i * 1.7) + 0.12 * Math.sin(t * 37 + i * 3.1);
-          const h = (13 + 11 * wave(i)) * flick * life;
-          this.flame(g, fx, fy, h, 4.2, Math.sin(t * 9 + i * 1.3) * 3.5, life);
+      // fire thrown off the blade as it spins: each tongue of flame bursts up where the blade passed, licks
+      // upward, drifts and burns out into smoke (no ring left lying on the ground)
+      if (t > 0.03 && t < 1.6) {
+        const flames: [number, number, number, number, number, number][] = [];
+        for (let i = 0; i < DAWN_FLAMES; i++) {
+          const ts = 0.03 + 0.5 * (i / DAWN_FLAMES);
+          const ft = t - ts;
+          const life = 0.5 + 0.45 * wave(i + 100);
+          if (ft < 0 || ft > life) continue;
+          const k = ft / life;
+          const a = f.aim - 1.2 + 2 * Math.PI * easeOut(ts / 0.55) + (wave(i + 90) - 0.5) * 0.6;
+          const r = DAWN_R * (0.45 + 0.55 * wave(i + 110)) * (1 + 0.25 * k);
+          const size = (k < 0.25 ? k / 0.25 : 1 - ((k - 0.25) / 0.75) ** 1.5) * (wave(i + 120) > 0.7 ? 1.6 : 1);
+          const flick = 0.8 + 0.2 * Math.sin(t * 25 + i * 1.7);
+          const h = (14 + 12 * wave(i + 130)) * size * flick;
+          const x = cx + Math.cos(a) * r + Math.sin(t * 7 + i) * 3 * k;
+          const y = cy + 5 + Math.sin(a) * r * RONIN_FLAT - 22 * k * k; // rising as it burns
+          flames.push([x, y, h, (4 + 2 * wave(i + 140)) * Math.max(0.4, size), Math.sin(t * 9 + i * 1.3) * 4 * (0.5 + k), 1 - k * k]);
+          // the smoke it leaves as it dies
+          if (k > 0.6) g.fillStyle(0x3a2c28, 0.25 * (k - 0.6) / 0.4 * (1 - k) * 4).fillCircle(x, y - h - 6 * k, 3 + 6 * k);
         }
+        flames.sort((p, q) => p[1] - q[1]); // the nearer ones in front
+        for (const [x, y, h, w, sway, alpha] of flames) this.flame(g, x, y, h, w, sway, alpha);
       }
       // embers rising off the fire
       const emberLife = t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / 0.6);
@@ -4629,9 +4636,9 @@ export class GameScene extends Phaser.Scene {
       if (t > 1.2 && body) {
         const life = Math.min(1, (t - 1.2) / 0.3) * Math.min(1, (DAWN_LIFE - t) / 0.4);
         for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2 + t * 1.5;
-          const fx = body.x + Math.cos(a) * 10;
-          const fy = body.y + 1 + Math.sin(a) * 4;
+          const a = (i / 5) * Math.PI * 2 + (wave(i + 170) - 0.5) * 0.9;
+          const fx = body.x + Math.cos(a) * (6 + 6 * wave(i + 180));
+          const fy = body.y + 1 + Math.sin(a) * 3;
           const flick = 0.7 + 0.3 * Math.sin(t * 20 + i * 2.3);
           this.flame(g, fx, fy, 8 * flick, 2.4, Math.sin(t * 8 + i) * 2, 0.75 * life);
         }
