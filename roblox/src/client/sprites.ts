@@ -61,9 +61,31 @@ export function paintSprite(parent: GuiObject, hero: string, mirrored = false) {
 const templates = new Map<string, BillboardGui>();
 
 /** The parts of a hero picture that move in the walk poses (as the web game's makeWalkFrames cuts it). */
-const GROUPS = ["Side", "LegL", "LegR", "FillL", "FillR", "Body", "Head"] as const;
+const GROUPS = ["Side", "LegL", "LegR", "FillL", "FillR", "Body", "Head", "UnderL", "UnderR", "ArmL", "ArmR", "GloveL", "GloveR"] as const;
 type GroupName = (typeof GROUPS)[number];
-const Z: Record<GroupName, number> = { Side: 1, LegL: 1, LegR: 1, FillL: 1, FillR: 1, Body: 2, Head: 3 };
+const Z: Record<GroupName, number> = { Side: 1, LegL: 1, LegR: 1, FillL: 1, FillR: 1, Body: 2, Head: 3, UnderL: 2, UnderR: 2, ArmL: 4, ArmR: 4, GloveL: 5, GloveR: 5 };
+
+/**
+ * Heroes whose fists are separate in the picture (boxing gloves): which pixels of the unmirrored picture
+ * are each glove, as [y, x0, x1] rows (x1 included). They move on their own when the hero punches.
+ */
+const GLOVES: Record<string, [[number, number, number][], [number, number, number][]]> = {
+	// Champ Rico: the left glove, then the right (as the picture shows them).
+	ricardo: [
+		[[19, 4, 7], [20, 3, 8], [21, 2, 9], [22, 2, 9], [23, 2, 8], [24, 3, 8], [25, 3, 7]],
+		[[18, 17, 21], [19, 17, 22], [20, 16, 22], [21, 16, 22], [22, 16, 22], [23, 16, 21], [24, 16, 21], [25, 16, 19]],
+	],
+};
+/** The colours of the arm shown when a glove leaves its place (skin and its outline). */
+const ARM_SKIN = Color3.fromHex("e9a684");
+const ARM_LINE = Color3.fromHex("1a0d0a");
+
+/** A billboard clips what leaves it: heroes with gloves get a bigger one (the picture stays centred in it) so a punch shows. */
+const GLOVE_PAD = 2;
+/** How much bigger than the picture the hero's billboard is (1 for most heroes). */
+export function billboardPad(hero: string): number {
+	return GLOVES[hero] !== undefined ? GLOVE_PAD : 1;
+}
 
 /**
  * The web game's walk cycle seen from the front: 0 contact (left foot forward), 1 passing (right knee up),
@@ -97,7 +119,8 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 	if (!t) {
 		t = new Instance("BillboardGui");
 		const size = spriteStuds(hero);
-		t.Size = UDim2.fromScale(size.X, size.Y);
+		const pad = billboardPad(hero);
+		t.Size = UDim2.fromScale(size.X * pad, size.Y * pad);
 		// Billboards centre on the adornee: lift the picture (up the screen, the camera looks
 		// straight down) so its feet sit on the spot, as the web game's sprites do.
 		t.StudsOffset = new Vector3(0, size.Y / 2, 0);
@@ -108,7 +131,9 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 		const holder = new Instance("Frame");
 		holder.Name = "Pic";
 		holder.BackgroundTransparency = 1;
-		holder.Size = UDim2.fromScale(1, 1);
+		holder.Size = UDim2.fromScale(1 / pad, 1 / pad);
+		holder.AnchorPoint = new Vector2(0.5, 0.5);
+		holder.Position = UDim2.fromScale(0.5, 0.5);
 		holder.Parent = t;
 		const sp = SPRITES[hero];
 		if (sp) {
@@ -119,12 +144,42 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 				f.BackgroundTransparency = 1;
 				f.Size = UDim2.fromScale(1, 1);
 				f.ZIndex = Z[g];
-				f.Visible = g !== "FillL" && g !== "FillR";
+				f.Visible = g !== "FillL" && g !== "FillR" && g !== "UnderL" && g !== "UnderR" && g !== "ArmL" && g !== "ArmR";
 				f.Parent = holder;
 				groups[g] = f;
 			}
 			const [legTop, split, footL, footR, headEnd] = sp.walk;
+			// Boxing gloves: their pixels are cut out of the body into groups that can punch.
+			const gloves = GLOVES[hero];
+			const gloveAt = (x: number, y: number): number => {
+				if (!gloves) return -1;
+				for (let i = 0; i < 2; i++) for (const [gy, x0, x1] of gloves[i]) if (gy === y && x >= x0 && x <= x1) return i;
+				return -1;
+			};
+			const solid = new Set<number>();
+			if (gloves) for (const r of runsOf(sp)) for (let x = r.x; x < r.x + r.len; x++) solid.add(r.y * 1000 + x);
 			for (const r of runsOf(sp)) {
+				if (gloves && r.y >= headEnd && r.y < legTop) {
+					// Split the row where it enters and leaves a glove.
+					let x0 = r.x;
+					while (x0 < r.x + r.len) {
+						const g = gloveAt(x0, r.y);
+						let x1 = x0 + 1;
+						while (x1 < r.x + r.len && gloveAt(x1, r.y) === g) x1++;
+						if (g < 0) addRun(groups.Body, sp, x0, r.y, x1 - x0, r.color, mirrored);
+						else {
+							// The glove, and under it the arm it hides (drawn only while the glove is out).
+							const side = g === 0 ? "L" : "R";
+							addRun(groups[`Glove${side}` as GroupName], sp, x0, r.y, x1 - x0, r.color, mirrored);
+							for (let x = x0; x < x1; x++) {
+								const edge = !solid.has(r.y * 1000 + x - 1) || !solid.has(r.y * 1000 + x + 1) || !solid.has((r.y - 1) * 1000 + x) || !solid.has((r.y + 1) * 1000 + x) || gloveAt(x, r.y - 1) < 0 || gloveAt(x, r.y + 1) < 0;
+								addRun(groups[`Under${side}` as GroupName], sp, x, r.y, 1, edge ? ARM_LINE : ARM_SKIN, mirrored);
+							}
+						}
+						x0 = x1;
+					}
+					continue;
+				}
 				if (r.y < headEnd) {
 					addRun(groups.Head, sp, r.x, r.y, r.len, r.color, mirrored);
 					// The body takes the head's last row too (as the web game's makeWalkFrames does), so a head
@@ -144,6 +199,23 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 					}
 				}
 			}
+			if (gloves) {
+				for (const side of ["L", "R"]) {
+					// The stretched arm: an outlined bar from the glove's place to where it flew (set by setPunch).
+					const arm = groups[`Arm${side}` as GroupName];
+					const line = new Instance("Frame");
+					line.Name = "Line";
+					line.BorderSizePixel = 0;
+					line.BackgroundColor3 = ARM_LINE;
+					line.AnchorPoint = new Vector2(0.5, 0.5);
+					line.ZIndex = arm.ZIndex;
+					line.Parent = arm;
+					const skin = line.Clone();
+					skin.Name = "Skin";
+					skin.BackgroundColor3 = ARM_SKIN;
+					skin.Parent = arm;
+				}
+			}
 		} else {
 			// No picture for this one: a plain token.
 			holder.BackgroundTransparency = 0;
@@ -160,15 +232,79 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 /** The walk-pose parts of a hero billboard, to move with setPose. */
 export interface PoseParts {
 	h: number;
+	w: number;
 	hop: boolean;
 	groups: Partial<Record<GroupName, Frame>>;
+	/** The body's offset in the current walk pose (picture pixels, + is down). */
+	body: number;
+	/** Boxing gloves: where each sits in the picture as drawn (centre, picture pixels). */
+	gloves?: Vector2[];
+	/** The gloves' current punch offsets (picture pixels, screen directions). */
+	punch: Vector2[];
 }
 
-export function poseParts(pic: BillboardGui, hero: string): PoseParts {
+export function poseParts(pic: BillboardGui, hero: string, mirrored = false): PoseParts {
 	const holder = pic.FindFirstChild("Pic");
 	const groups: Partial<Record<GroupName, Frame>> = {};
 	for (const g of GROUPS) groups[g] = holder?.FindFirstChild(g) as Frame | undefined;
-	return { h: SPRITES[hero]?.h ?? 1, hop: HOP_ONLY.has(hero), groups };
+	const sp = SPRITES[hero];
+	const w = sp?.w ?? 1;
+	let gloves: Vector2[] | undefined;
+	const rows = GLOVES[hero];
+	if (rows && sp) {
+		gloves = rows.map((g) => {
+			let sx = 0;
+			let sy = 0;
+			let n = 0;
+			for (const [y, x0, x1] of g) {
+				const len = x1 - x0 + 1;
+				sx += ((x0 + x1 + 1) / 2) * len;
+				sy += (y + 0.5) * len;
+				n += len;
+			}
+			const cx = sx / n;
+			return new Vector2(mirrored ? w - cx : cx, sy / n);
+		});
+	}
+	return { h: sp?.h ?? 1, w, hop: HOP_ONLY.has(hero), groups, body: 0, gloves, punch: [Vector2.zero, Vector2.zero] };
+}
+
+/**
+ * Moves the boxing gloves: `offsets` per glove (left, right as drawn) in picture pixels on screen.
+ * A glove that has left its place shows the arm under it and a stretched arm out to it.
+ */
+export function setPunch(parts: PoseParts, offsets: Vector2[]) {
+	if (!parts.gloves) return;
+	parts.punch = offsets;
+	const g = parts.groups;
+	for (let i = 0; i < 2; i++) {
+		const side = i === 0 ? "L" : "R";
+		const o = offsets[i];
+		const glove = g[`Glove${side}` as GroupName];
+		const under = g[`Under${side}` as GroupName];
+		const arm = g[`Arm${side}` as GroupName];
+		if (glove) glove.Position = UDim2.fromScale(o.X / parts.w, (o.Y + parts.body) / parts.h);
+		const out = o.Magnitude > 1.2;
+		if (under) {
+			under.Visible = out;
+			under.Position = UDim2.fromScale(0, parts.body / parts.h);
+		}
+		if (!arm) continue;
+		arm.Visible = out;
+		if (!out) continue;
+		// The bar runs from the glove's own place to just short of where it is now (the glove covers its end).
+		const home = parts.gloves[i].add(new Vector2(0, parts.body));
+		const mid = home.add(o.mul(0.5));
+		const len = o.Magnitude;
+		const rot = math.deg(math.atan2(o.Y, o.X));
+		for (const [name, thick] of [["Line", 4], ["Skin", 2]] as const) {
+			const f = arm.FindFirstChild(name) as Frame | undefined;
+			if (!f) continue;
+			f.Position = UDim2.fromScale(mid.X / parts.w, mid.Y / parts.h);
+			f.Size = UDim2.fromScale((len + (name === "Line" ? 1 : 0)) / parts.w, thick / parts.h);
+			f.Rotation = rot;
+		}
+	}
 }
 
 /** Shows walk pose `frame` (0-3), or standing still (undefined). */
@@ -180,6 +316,8 @@ export function setPose(parts: PoseParts, frame: number | undefined) {
 	};
 	at(g.Side, pose.body);
 	at(g.Body, pose.body);
+	parts.body = pose.body;
+	if (parts.gloves) setPunch(parts, parts.punch);
 	at(g.Head, pose.head);
 	at(g.LegL, pose.left);
 	at(g.LegR, pose.right);

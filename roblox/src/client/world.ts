@@ -11,7 +11,7 @@ import { buildGround, hasGround } from "./ground";
 import { buildArenaMap, buildDungeonMap, buildOpenWorld, swayGrass } from "./maps3d";
 import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
-import { enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
+import { billboardPad, enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, setPunch, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
 /** How long a basic attack's swing lasts (web SWING_TIME). */
 const SWING_TIME = 0.25;
@@ -488,7 +488,7 @@ export class WorldView {
 			v.pic.Adornee = v.root;
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
-			v.parts = poseParts(v.pic, look);
+			v.parts = poseParts(v.pic, look, mirrored);
 			v.faded = undefined; // a fresh picture: fade it again if it should be
 		}
 		const scale = scaleOf(r, look);
@@ -723,6 +723,25 @@ export class WorldView {
 		return 0;
 	}
 
+	private punchGloves(v: HeroView) {
+		let ext = 0;
+		if (v.swing > 0) {
+			const t = 1 - v.swing / SWING_TIME;
+			// Cock back, snap out, hold on the hit, pull home.
+			ext = t < 0.18 ? -0.2 * ease(t / 0.18) : t < 0.3 ? -0.2 + 1.2 * ease((t - 0.18) / 0.12) : t < 0.55 ? 1 : 1 - ease((t - 0.55) / 0.45);
+		}
+		if (ext === 0 && v.parts.punch[0] === Vector2.zero && v.parts.punch[1] === Vector2.zero) return;
+		const dir = new Vector2(math.cos(v.aim), math.sin(v.aim) * 0.75);
+		const reach = 9; // picture pixels
+		const hand = v.attackSeq % 2; // which glove punches: left and right in turn
+		const offsets = [Vector2.zero, Vector2.zero];
+		if (ext !== 0) {
+			offsets[hand] = dir.mul(reach * ext);
+			offsets[1 - hand] = dir.mul(-1 * math.max(0, ext));
+		}
+		setPunch(v.parts, offsets);
+	}
+
 	private animateHero(v: HeroView, p: Vector2, dt: number) {
 		const moved = p.sub(v.drawn).Magnitude;
 		v.drawn = p;
@@ -761,6 +780,9 @@ export class WorldView {
 			const t = 1 - v.swing / SWING_TIME;
 			push = walking ? 0 : t < 0.25 ? 0 : t < 0.35 ? ease((t - 0.25) / 0.1) * 2 : t < 0.62 ? 2 : 2 * (1 - ease((t - 0.62) / 0.38));
 		}
+		// Boxing gloves (Champ Rico): the punching fist shoots out toward the aim and snaps back,
+		// left and right in turn, while the other one tucks in a little (a jab-cross).
+		if (v.parts.gloves) this.punchGloves(v);
 		const k = 1.5; // HERO_SCALE: world px per picture px
 		const bx = p.X + math.cos(v.aim) * push * k;
 		const by = p.Y + math.sin(v.aim) * push * k * 0.6;
@@ -770,7 +792,8 @@ export class WorldView {
 		lift += arc * JUMP_HEIGHT * S;
 		v.root.CFrame = new CFrame(toWorld(bx, by, math.max(0.45, p.Y * 0.002) + arc * 3.2) /* above the tall grass (max 0.3 high) */);
 		v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
-		v.pic.Size = UDim2.fromScale(v.size.X * sx * v.scale, v.size.Y * sy * v.scale);
+		const pad = billboardPad(v.look);
+		v.pic.Size = UDim2.fromScale(v.size.X * sx * v.scale * pad, v.size.Y * sy * v.scale * pad);
 		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy * v.scale) / 2 + lift, 0);
 		// The dash burst, pointed the way the hero went.
 		if (v.dashFrom) {
