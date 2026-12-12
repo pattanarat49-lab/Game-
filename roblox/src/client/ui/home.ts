@@ -349,7 +349,7 @@ export class Home {
 		}
 		// Matchmaking: players from every server who press FIND MATCH are put in the same game.
 		const queues: { q: QueueId; title: string; tag: string; text: string }[] = [
-			{ q: "c1", title: "CLASSIC 1v1", tag: "MATCHMAKING · ALL SERVERS", text: "1 vs 1 in the boxing ring. Press FIND MATCH to meet a player from any server. First to 3 knockouts wins." },
+			{ q: "c1", title: "CLASSIC 1v1", tag: "MATCHMAKING · ALL SERVERS", text: "1 vs 1 on the Duel Ranch: tall grass, heal pads and jump pads. Press FIND MATCH to meet a player from any server. 3 lives each." },
 			{ q: "c3", title: "CLASSIC 3v3", tag: "MATCHMAKING · ALL SERVERS", text: "Find 5 players from any server for Red vs Blue. If it takes long, the match starts with bots in the empty slots." },
 		];
 		for (const m of queues) {

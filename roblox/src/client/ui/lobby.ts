@@ -348,10 +348,11 @@ export class Lobby {
 		const bx = box(col, { Size: new UDim2(1, 0, 0, h), Position: UDim2.fromOffset(0, y), ZIndex: 8 });
 		const bl = list(bx, this.vw, true, "center");
 		bl.HorizontalAlignment = Enum.HorizontalAlignment.Center;
-		if (!this.royale) {
+		if (!this.royale && this.teamSize !== 1) {
 			const maps = box(bx, { Size: UDim2.fromOffset(0, h), AutomaticSize: Enum.AutomaticSize.X, LayoutOrder: 1, ZIndex: 8 });
 			list(maps, 4, true, "center");
 			CLASSIC_MAPS.forEach((m, i) => {
+				if (m.duel) return; // the Classic 1v1 map (last in the list) is not picked here
 				const tw = math.floor((thumbH * 42) / 66);
 				const b = button(maps, "", 1, "#ffffff", { Size: UDim2.fromOffset(tw + 10, thumbH + 10), BackgroundColor3: hex("#15121e"), LayoutOrder: i, ZIndex: 8 });
 				corner(b, 4);

@@ -142,7 +142,9 @@ tick(6)
 sa = lastSnap(alice)
 local ra, rb = row(sa, "u1"), row(sa, "u2")
 print("1v1 match:", sa.phase, "#players", #sa.players, "teams", ra[11], rb[11], "match", sa.match)
-assert(sa.stage == "pvp" and sa.match == "c1" and humans(sa) == 2, "1v1 should be two heroes in the ring")
+assert(sa.stage == "classic" and sa.map == 6 and sa.match == "c1" and humans(sa) == 2, "1v1 should be two heroes on the Classic 1v1 map (Duel Ranch)")
+local ya, yb = ra[4], rb[4]
+print("1v1 spawns y:", ya, yb)
 assert(sa.phase ~= "select", "1v1 did not start")
 
 -- Classic 3v3: alone in Studio it starts after 30 s with bots; cancel works

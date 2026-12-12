@@ -310,7 +310,7 @@ export class Lobby {
     box.className = "botbox";
     const maps = document.createElement("div");
     maps.className = "maps";
-    (this.royale ? [] : CLASSIC_MAPS).forEach((m, i) => {
+    (this.royale ? [] : CLASSIC_MAPS.filter((m) => !m.duel)).forEach((m, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.title = m.name;

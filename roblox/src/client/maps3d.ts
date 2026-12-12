@@ -5,7 +5,7 @@
 // water sits low with a pale shore line. Walls, crates, fences and trees cast real shadows.
 // The game's 2D world (x right, y down, in pixels) maps to studs as (x * S, height, y * S).
 
-import { BLOCK, ClassicMap, MapTheme, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER } from "shared/gen/maps";
+import { BLOCK, ClassicMap, MapPad, MapTheme, PAD_RADIUS, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER } from "shared/gen/maps";
 import {
 	D_DOOR, D_FLOOR, D_POOL, D_STAIRS, D_WALK, DungeonMap,
 	L_BRIDGE, L_CLIFF, L_DEEP, L_FALL, L_FARM, L_FLOWERS, L_GRASS, L_GRASS2, L_MOUNTAIN, L_PATH, L_PLAZA, L_RUIN, L_SAND, L_SNOW, L_WATER,
@@ -360,6 +360,49 @@ export function buildArenaMap(parent: Instance, m: ClassicMap) {
 	part(parent, new Vector3(w * S + 1.2, 0.2, h * S + 1.2), at(m.ox + w / 2, m.oy + h / 2, FLOOR_Y - 0.25), darker(hex(th.wall), 0.2));
 	floor(parent, g, (c, r) => ((math.floor(c / 2) + math.floor(r / 2)) % 2 === 0 ? f1 : f2));
 	blocks(parent, g, th);
+	for (const pad of m.pads ?? []) buildPad(parent, pad);
+}
+
+/**
+ * Classic 1v1 pads (user's layout 2026-12-12), low plates under the heroes (all below 0.3 studs):
+ * a heal pad is a green plate with a raised cross, a jump pad a dark plate with a yellow arrow
+ * pointing where it throws you.
+ */
+function buildPad(parent: Instance, pad: MapPad) {
+	const size = PAD_RADIUS * 2.1 * S;
+	const rim = (c: Color3, h: number, k: number, cf?: CFrame) =>
+		part(parent, new Vector3(size * k, h, size * k), at(pad.x, pad.y, FLOOR_Y + h / 2), c, { cf: cf });
+	// a soft shadow, then the rim and the face
+	part(parent, new Vector3(size, 0.03, size), at(pad.x + 2, pad.y + 3, FLOOR_Y + 0.01), new Color3(0, 0, 0), { transparency: 0.7 });
+	if (pad.kind === "heal") {
+		rim(hex("#2c3450"), 0.12, 1);
+		rim(hex("#4caf3c"), 0.15, 0.8);
+		rim(hex("#7ad85a"), 0.155, 0.62);
+		const arm = size * 0.42;
+		const w = size * 0.15;
+		part(parent, new Vector3(arm, 0.19, w), at(pad.x, pad.y, FLOOR_Y + 0.095), hex("#1f7a2a"));
+		part(parent, new Vector3(w, 0.19, arm), at(pad.x, pad.y, FLOOR_Y + 0.095), hex("#1f7a2a"));
+		return;
+	}
+	rim(hex("#22284a"), 0.12, 1);
+	rim(hex("#3a4a7e"), 0.15, 0.8);
+	// the arrow: a shaft and a two-bar head, turned toward the landing spot
+	const a = math.atan2(pad.ty - pad.y, pad.tx - pad.x);
+	const turn = (dx: number, dy: number, ang: number) => {
+		const x = pad.x + (dx * math.cos(a) - dy * math.sin(a)) / S;
+		const y = pad.y + (dx * math.sin(a) + dy * math.cos(a)) / S;
+		return new CFrame(at(x, y, FLOOR_Y + 0.19)).mul(CFrame.Angles(0, -(a + ang), 0));
+	};
+	const yellow = hex("#ffd23f");
+	const t = size * 0.13;
+	part(parent, new Vector3(size * 0.42, 0.04, t), Vector3.zero, yellow, { cf: turn(-size * 0.1, 0, 0) });
+	for (const side of [-1, 1]) {
+		const ang = side * (math.pi * 0.75);
+		const l = size * 0.3;
+		// each bar starts at the tip and runs back at 45 degrees
+		const tip = size * 0.24;
+		part(parent, new Vector3(l, 0.045, t), Vector3.zero, yellow, { cf: turn(tip + (math.cos(ang) * l) / 2, (math.sin(ang) * l) / 2, ang) });
+	}
 }
 
 /** Dungeon halls (Ancient Ruins, Sunken Temple, Celestial Sanctum, The Rift). */

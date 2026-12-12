@@ -4,7 +4,7 @@
 
 import { TweenService, Workspace } from "@rbxts/services";
 import { areaOf, BIG_SCALE, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
-import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
+import { BLOCK, ClassicMap, JUMP_HEIGHT, MapPad, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
 import { royaleRadius } from "shared/gen/royale";
 import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
 import { buildGround, hasGround } from "./ground";
@@ -209,6 +209,8 @@ interface HeroView {
 	attackSeq: number;
 	skillSeq: number;
 	skill2Seq: number;
+	/** Carried by the server (latch): a jump pad's flight draws as an arc when on a pad's path. */
+	latched?: boolean;
 }
 
 interface ThingView {
@@ -400,6 +402,7 @@ export class WorldView {
 		const myTeam = me ? (me[P.team] as number) : -1;
 		const area = areaOf(snap.stage, snap.map);
 		const map = typeIs(area, "table") ? (area as ClassicMap) : undefined;
+		this.jumpPads = map?.pads?.filter((d) => d.kind === "jump") ?? [];
 
 		const seen = new Set<string>();
 		for (const r of snap.players) {
@@ -494,6 +497,7 @@ export class WorldView {
 			v.info.StudsOffset = new Vector3(0, v.size.Y * scale + 0.9, 0);
 		}
 		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
+		v.latched = ((r[P.latch] as number) ?? 0) > 0;
 		v.track.add(this.snapT, v.to);
 		const hp = r[P.hp] as number;
 		const maxHp = math.max(1, r[P.maxHp] as number);
@@ -702,6 +706,23 @@ export class WorldView {
 	 * with a low hop and squash on every step and a puff of dust where a foot lands, a small step into
 	 * a basic attack's hit, and the dash burst.
 	 */
+	private jumpPads: MapPad[] = [];
+
+	/** 0..1 height of a jump pad flight at p (0 when not flying). */
+	private jumpArc(v: HeroView, p: Vector2): number {
+		if (!v.latched) return 0;
+		for (const d of this.jumpPads) {
+			const ax = d.tx - d.x;
+			const ay = d.ty - d.y;
+			const len2 = ax * ax + ay * ay;
+			const f = ((p.X - d.x) * ax + (p.Y - d.y) * ay) / len2;
+			if (f <= 0 || f >= 1) continue;
+			const off = math.abs((p.X - d.x) * ay - (p.Y - d.y) * ax) / math.sqrt(len2);
+			if (off < 8) return math.sin(math.pi * f);
+		}
+		return 0;
+	}
+
 	private animateHero(v: HeroView, p: Vector2, dt: number) {
 		const moved = p.sub(v.drawn).Magnitude;
 		v.drawn = p;
@@ -744,7 +765,10 @@ export class WorldView {
 		const bx = p.X + math.cos(v.aim) * push * k;
 		const by = p.Y + math.sin(v.aim) * push * k * 0.6;
 		// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
-		v.root.CFrame = new CFrame(toWorld(bx, by, math.max(0.45, p.Y * 0.002)) /* above the tall grass (max 0.3 high) */);
+		// A jump pad's flight: up over the walls and down again (and a little bigger, nearer the camera).
+		const arc = this.jumpArc(v, p);
+		lift += arc * JUMP_HEIGHT * S;
+		v.root.CFrame = new CFrame(toWorld(bx, by, math.max(0.45, p.Y * 0.002) + arc * 3.2) /* above the tall grass (max 0.3 high) */);
 		v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
 		v.pic.Size = UDim2.fromScale(v.size.X * sx * v.scale, v.size.Y * sy * v.scale);
 		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy * v.scale) / 2 + lift, 0);

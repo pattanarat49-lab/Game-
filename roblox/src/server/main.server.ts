@@ -4,6 +4,7 @@
 
 import { DataStoreService, Players, ReplicatedStorage, RunService, TeleportService } from "@rbxts/services";
 import { HERO_IDS, StageId } from "shared/gen/game";
+import { DUEL_MAP } from "shared/gen/maps";
 import { MODES, ModeId, JoinRequest, MatchNote, QUEUES, QueueId, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
 import { cancel as cancelQueue, enqueue, matchOf, onMatchServer, startMatchmaking } from "./matchmaking";
 import { HostState, newSim } from "shared/simHost";
@@ -105,6 +106,7 @@ const memberCount = (room: Room) => {
 function openMatch(key: string, queue: QueueId, expect: number, allowed?: Set<number>): Room {
 	const room = openRoom(QUEUES[queue].stage, key);
 	room.sim.classicTeamSize = QUEUES[queue].team;
+	if (QUEUES[queue].team === 1) room.sim.state.map = DUEL_MAP;
 	room.match = { queue, expect, allowed };
 	room.sim.holdStart = true;
 	matchRooms.set(key, room);

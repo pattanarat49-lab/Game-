@@ -99,7 +99,7 @@ import {
 } from "./game";
 import { ABYSS, DUNGEON, GLITCH, HEAVEN, OPEN_WORLD, PORTAL_COUNTDOWN, PORTAL_RADIUS } from "./world";
 import { ROYALE_MAP, ROYALE_PLAYERS, ROYALE_SIGHT, ROYALE_BURN, ROYALE_HEAL, ROYALE_HEAL_RADIUS, royaleRadius } from "./royale";
-import { BLOCK, CLASSIC_MAPS, ClassicMap, MAP_X, MAP_Y, Team, bushPatches, classicMap, distanceField, seesInto, mapLineClear, stepAlong } from "./maps";
+import { BLOCK, CLASSIC_MAPS, ClassicMap, HEAL_PAD_RATE, JUMP_TIME, MAP_X, MAP_Y, Team, bushPatches, classicMap, distanceField, padAt, seesInto, mapLineClear, stepAlong } from "./maps";
 
 export const TICK_MS = 1000 / 30;
 const HURT_IFRAMES = 0.5;
@@ -441,6 +441,8 @@ interface PlayerBrain {
   latchTick: number;
   /** ODM GEAR: the spot the wire bit into; the hero is reeled toward it. */
   zip?: { x: number; y: number };
+  /** A map jump pad threw him: flying from (x0, y0) to (x1, y1) over JUMP_TIME (t = seconds flown). */
+  jump?: { x0: number; y0: number; x1: number; y1: number; t: number };
   /** When each target was last hit by a lasting skill (motorcycle rams, light swords), on the sim clock. */
   hitAt?: Map<string, number>;
   /** THUNDER DASH hit: seconds left to dash a second time before the cooldown starts. */
@@ -978,7 +980,10 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
 
   /** Classic 3v3 player select: pick the map. */
   setMap(map: number) {
-    if (this.classic && !this.royale && this.state.phase === "select" && Number.isInteger(map) && map >= 0 && map < CLASSIC_MAPS.length) this.state.map = map;
+    if (!(this.classic && !this.royale && this.state.phase === "select" && Number.isInteger(map) && map >= 0 && map < CLASSIC_MAPS.length)) return;
+    // The Classic 1v1 map is only for 1v1 games, and 1v1 games are only on it.
+    if (!!CLASSIC_MAPS[map].duel !== (this.classicTeamSize === 1)) return;
+    this.state.map = map;
   }
 
   /** PvE Squad player select: anyone can change the bot's hero and difficulty. */
@@ -1260,6 +1265,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       if (brain) {
         brain.target = undefined;
         brain.zip = undefined;
+        brain.jump = undefined;
         brain.dashTimer = 0;
         brain.kbx = brain.kby = 0;
         if (brain.thunderWindow) [brain.thunderWindow, p.mode] = [0, 0];
@@ -2140,6 +2146,38 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     }
   }
 
+  /** Classic map pads under the hero: a heal pad heals while he stands on it, a jump pad throws him. */
+  private usePads(p: P, brain: PlayerBrain, dt: number) {
+    const pad = padAt(classicMap(this.state.map), p.x, p.y);
+    if (!pad) return;
+    if (pad.kind === "heal") this.healBy(p, p.maxHp * HEAL_PAD_RATE * dt);
+    else if (!(p.root > 0)) {
+      brain.jump = { x0: pad.x, y0: pad.y, x1: pad.tx, y1: pad.ty, t: 0 };
+      this.flyJump(p, brain, 0);
+    }
+  }
+
+  /** A jump pad's flight: straight over walls (the client draws the arc); the device rides along (latch) and snaps at the landing. */
+  private flyJump(p: P, brain: PlayerBrain, dt: number) {
+    const j = brain.jump!;
+    j.t += dt;
+    const f = Math.min(1, j.t / JUMP_TIME);
+    brain.target = undefined;
+    brain.dashTimer = 0;
+    p.dashing = false;
+    if (f >= 1) {
+      const at = this.move(j.x1, j.y1, 0, 0, PLAYER_RADIUS);
+      [p.x, p.y] = [at.x, at.y];
+      p.latch = 0;
+      p.warp = (p.warp + 1) % 256;
+      brain.jump = undefined;
+      return;
+    }
+    p.x = j.x0 + (j.x1 - j.x0) * f;
+    p.y = j.y0 + (j.y1 - j.y0) * f;
+    p.latch = Math.max(0.01, JUMP_TIME - j.t);
+  }
+
   /** ERROR and DRAGOON DIVE move him by themselves (no walking, attacks or skills). Returns true while they do. */
   private autoMove(id: string, p: P, brain: PlayerBrain, hero: HeroDef, dt: number): boolean {
     const s2 = hero.skill2;
@@ -2596,6 +2634,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
         p.active2 = 0;
         brain.volleyLeft = 0;
         brain.zip = undefined;
+        brain.jump = undefined;
         p.respawnIn = Math.max(0, p.respawnIn - dt);
         if (p.respawnIn <= 0 && s.stage !== "pve" && !(this.classic && p.lives <= 0)) {
           p.dead = false;
@@ -2608,6 +2647,12 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
             this.updateStands();
           }
         }
+        return;
+      }
+
+      if (brain.jump) {
+        // Thrown by a jump pad: nothing else until he lands.
+        this.flyJump(p, brain, dt);
         return;
       }
 
@@ -2697,6 +2742,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       }
       p.x = moved.x;
       p.y = moved.y;
+      if (this.classic && !this.royale) this.usePads(p, brain, dt);
       if (p.domain > 0) this.keepInDomain(p, brain);
       if (p.latch > 0 && !brain.zip && hero.skill.kind === "latch") this.updateLatch(id, p, brain, hero, dt);
       p.dashing = brain.dashTimer > 0;
@@ -6533,7 +6579,8 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     if (pick) return pick;
     bot.checked?.clear();
     if (this.royale) return ROYALE_MAP.center;
-    return classicMap(this.state.map).spawns[p.team === 1 ? 2 : 1][1];
+    const spawns = classicMap(this.state.map).spawns[p.team === 1 ? 2 : 1];
+    return spawns[Math.min(1, spawns.length - 1)];
   }
 
   /** Would the bot use this skill now, `dist` away from its opponent? */

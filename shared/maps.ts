@@ -46,12 +46,44 @@ export interface ClassicMap {
   rows: number;
   ox: number;
   oy: number;
+  /** Heal pads and jump pads (world px). */
+  pads?: MapPad[];
+  /** A Classic 1v1 map (one spawn a side; left out of the 3v3 map picker). */
+  duel?: boolean;
+}
+
+/**
+ * Map pads (Classic 1v1 map, user request 2026-12-12): standing on a heal pad heals; stepping on a
+ * jump pad throws the hero over walls to (tx, ty).
+ */
+export interface MapPad {
+  kind: "heal" | "jump";
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+}
+/** How close (px) a hero's feet must be to a pad's centre to use it. */
+export const PAD_RADIUS = BLOCK * 0.8;
+/** Heal pad: share of max HP a second (before the hero-vs-hero heal scale). */
+export const HEAL_PAD_RATE = 0.2;
+/** Jump pad flight time (seconds) and how high the hero rises (px, drawn only). */
+export const JUMP_TIME = 0.75;
+export const JUMP_HEIGHT = 46;
+
+/** Pads given in blocks on the top half (x, y = centre; tx, ty = where a jump lands); the bottom half gets them turned round. */
+interface PadSpec {
+  kind: MapPad["kind"];
+  c: number;
+  r: number;
+  tc?: number;
+  tr?: number;
 }
 
 const CODES: Record<string, number> = { ".": T_FLOOR, "#": T_WALL, C: T_CRATE, c: T_CRATE, F: T_FENCE, B: T_BUSH, W: T_WATER, r: T_FLOOR };
 
 /** Builds a map from its top 16 rows and the middle row (which must read the same both ways). */
-function build(name: string, theme: MapTheme, top: string[], middle: string): ClassicMap {
+function build(name: string, theme: MapTheme, top: string[], middle: string, extra: { pads?: PadSpec[]; duel?: boolean } = {}): ClassicMap {
   const rows = [...top, middle, ...top.slice().reverse().map((r) => [...r].reverse().join(""))];
   if (rows.length !== MAP_ROWS_C || rows.some((r) => r.length !== MAP_COLS_C)) throw new Error(`map ${name}: bad size`);
   if ([...middle].reverse().join("") !== middle) throw new Error(`map ${name}: middle row is not symmetric`);
@@ -66,7 +98,17 @@ function build(name: string, theme: MapTheme, top: string[], middle: string): Cl
   // Blue's spawns are Red's turned round; list them left to right like Red's.
   spawns[1].sort((a, b) => a.x - b.x);
   spawns[2].sort((a, b) => a.x - b.x);
-  return { name, theme, tiles, spawns, cols: MAP_COLS_C, rows: MAP_ROWS_C, ox: MAP_X, oy: MAP_Y };
+  const px = (c: number, r: number) => ({ x: MAP_X + c * BLOCK, y: MAP_Y + r * BLOCK });
+  const pads: MapPad[] = [];
+  for (const p of extra.pads ?? []) {
+    for (const turn of [false, true]) {
+      const f = (c: number, r: number) => (turn ? px(MAP_COLS_C - c, MAP_ROWS_C - r) : px(c, r));
+      const at = f(p.c, p.r);
+      const to = f(p.tc ?? p.c, p.tr ?? p.r);
+      pads.push({ kind: p.kind, x: at.x, y: at.y, tx: to.x, ty: to.y });
+    }
+  }
+  return { name, theme, tiles, spawns, cols: MAP_COLS_C, rows: MAP_ROWS_C, ox: MAP_X, oy: MAP_Y, pads, duel: extra.duel };
 }
 
 export function tileCenter(col: number, row: number) {
@@ -223,7 +265,45 @@ export const CLASSIC_MAPS: ClassicMap[] = [
     ],
     "BB........C........BB",
   ),
+  // Classic 1v1 (user's layout picture 2026-12-12): spawns top and bottom behind a crate-and-grass
+  // line, a fence row with steel walls across each half, grass down the sides and in the middle,
+  // a heal pad and a jump pad (over the steel wall into the side grass) for each side.
+  // Built from the 3v3 maps' parts: Sandy Ranch's floor/crates/grass, dark fences, steel-grey walls.
+  build(
+    "DUEL RANCH",
+    { floor: "#e8c48a", floor2: "#e0ba80", wall: "#5a6680", wallTop: "#a8b6d0", crate: "#d0803a", crateTop: "#f8b870", fence: "#3a3e5a", fenceTop: "#6a7090",
+      bush: "#3ab83a", bushDark: "#1e7e24", water: "#3a9ad8", waterLight: "#8ad0ff" },
+    [
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      "..........r..........",
+      "...CCCBBBBBBBBBCCC...",
+      "...CCCBBBBBBBBBCCC...",
+      ".....................",
+      ".....................",
+      ".....................",
+      "BBFFFFFFFFFFFFF######",
+      "BBFCCBB........CCCCCC",
+      "BB.CCBB..........CCCC",
+      "BB...............CCCC",
+      "BB................BBB",
+      "BB.......BBB......BBB",
+    ],
+    "BB.......BBB.......BB",
+    { duel: true, pads: [ { kind: "jump", c: 16, r: 9, tc: 19.5, tr: 15.5 }, { kind: "heal", c: 16, r: 13.9 } ] },
+  ),
 ];
+
+/** The Classic 1v1 map (index into CLASSIC_MAPS). */
+export const DUEL_MAP = CLASSIC_MAPS.findIndex((m) => m.duel);
+
+/** The pad under a spot, if any. */
+export function padAt(m: ClassicMap, x: number, y: number): MapPad | undefined {
+  for (const p of m.pads ?? []) if (Math.hypot(p.x - x, p.y - y) < PAD_RADIUS) return p;
+  return undefined;
+}
 
 export function classicMap(i: number): ClassicMap {
   return CLASSIC_MAPS[((i % CLASSIC_MAPS.length) + CLASSIC_MAPS.length) % CLASSIC_MAPS.length];
