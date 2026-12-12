@@ -210,6 +210,19 @@ interface SpiritFx {
   swung: boolean;
   embers: { x: number; y: number; vx: number; vy: number; life: number; age: number; size: number }[];
 }
+/** Ancient Warlord's SKY METEOR (user request 2026-12-12): a flaming rock falls from the sky and blows up. */
+interface MeteorFx {
+  x: number;
+  y: number;
+  r: number;
+  fall: number;
+  age: number;
+  hit: boolean;
+  bits: { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; rock: boolean; life: number; age: number }[];
+}
+const METEOR_AFTER = 2.6; // seconds the blast, smoke and scorch last after impact
+const METEOR_FROM_X = -170; // where it comes from, relative to the spot
+const METEOR_FROM_Y = -320;
 const SPIRIT_LIFE = 4; // the buff's 4s (heroes2.ts madara SPIRIT ARMOR)
 const SPIRIT_SCALE = 1; // 64x48 picture: a bit bigger than the hero, its head above his
 const SPIRIT_ALPHA = 0.5; // medium see-through
@@ -461,6 +474,7 @@ export class GameScene extends Phaser.Scene {
   private craters: Crater[] = [];
   private roninFx: RoninFx[] = [];
   private spiritFx: SpiritFx[] = [];
+  private meteorFx: MeteorFx[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
   /** ALIEN TRANSFORM's pick wheel: one icon and name per alien. */
   private formIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
@@ -1658,7 +1672,7 @@ export class GameScene extends Phaser.Scene {
         const fxb1 = p.buff > 0 ? fxBuffStep(heroOf(p.hero).skill) : undefined;
         if (fxb1) drawFxAura(view.bar, fxb1, body.x, body.y, k, this.time.now);
         const fxb2 = p.active2 > 0 ? fxBuffStep(skill2) : undefined;
-        if (fxb2) drawFxAura(view.bar, fxb2, body.x, body.y, k, this.time.now);
+        if (fxb2 && p.hero !== "madara") drawFxAura(view.bar, fxb2, body.x, body.y, k, this.time.now); // SPIRIT ARMOR has its spirit instead
         if (p.buff > 0 && heroOf(p.hero).skill.kind === "rage") {
           // BLOOD RAGE: red heat rising off him.
           view.bar.lineStyle(2, 0xff2a2a, 0.5 + 0.5 * pulse).strokeEllipse(body.x, body.y + 1, 22 * k, 8 * k);
@@ -2306,6 +2320,7 @@ export class GameScene extends Phaser.Scene {
     this.drawCraterAir(g);
     this.drawRoninFx(g, dt);
     this.drawSpiritFx(g, dt);
+    this.drawMeteorAir(g, dt);
     for (const e of this.effects) {
       const t = e.age / e.life;
       if (e.follow?.body.active) {
@@ -4496,6 +4511,149 @@ export class GameScene extends Phaser.Scene {
     this.spiritFx = keep;
   }
 
+  /** SKY METEOR on the ground: the growing shadow and warning ring, then the scorched crater. */
+  private drawMeteorGround(g: Phaser.GameObjects.Graphics) {
+    const now = this.time.now;
+    for (const m of this.meteorFx) {
+      const t = m.age / m.fall;
+      if (!m.hit) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 70);
+        g.fillStyle(0x000000, 0.12 + 0.3 * t).fillEllipse(m.x, m.y, m.r * 1.4 * (0.3 + 0.7 * t), m.r * 1.4 * (0.3 + 0.7 * t) * RONIN_FLAT);
+        g.lineStyle(2, 0xff4a1a, 0.35 + 0.45 * pulse).strokeEllipse(m.x, m.y, m.r * 2, m.r * 2 * RONIN_FLAT);
+        g.lineStyle(1, 0xffb040, 0.5 * t).strokeEllipse(m.x, m.y, m.r * 2 * t, m.r * 2 * t * RONIN_FLAT);
+        continue;
+      }
+      const at = m.age - m.fall;
+      const fade = Math.min(1, (METEOR_AFTER - at) / 0.8);
+      const glow = Math.max(0, 1 - at / 1.6);
+      // scorched ground and a glowing pit
+      g.fillStyle(0x1a0e0a, 0.4 * fade).fillEllipse(m.x, m.y, m.r * 1.4, m.r * 1.4 * RONIN_FLAT);
+      g.fillStyle(0x3a1a10, 0.6 * fade).fillEllipse(m.x, m.y, m.r * 0.9, m.r * 0.9 * RONIN_FLAT);
+      g.fillStyle(0xff5a14, 0.55 * glow).fillEllipse(m.x, m.y, m.r * 0.6, m.r * 0.6 * RONIN_FLAT);
+      g.fillStyle(0xffd060, 0.6 * glow).fillEllipse(m.x, m.y, m.r * 0.25, m.r * 0.25 * RONIN_FLAT);
+      // lava cracks running out
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785 + Math.sin(i * 3.1) * 0.3;
+        const l = m.r * (0.55 + 0.35 * Math.abs(Math.sin(i * 1.7)));
+        const mx = m.x + Math.cos(a + 0.15) * l * 0.5;
+        const my = m.y + Math.sin(a + 0.15) * l * 0.5 * RONIN_FLAT;
+        const ex = m.x + Math.cos(a) * l;
+        const ey = m.y + Math.sin(a) * l * RONIN_FLAT;
+        g.lineStyle(2, 0x1a0a06, 0.8 * fade).lineBetween(m.x, m.y, mx, my).lineBetween(mx, my, ex, ey);
+        g.lineStyle(1, 0xff7a20, 0.9 * glow).lineBetween(m.x, m.y, mx, my).lineBetween(mx, my, ex, ey);
+      }
+    }
+  }
+
+  /** SKY METEOR in the air: the burning rock and its trail, then the blast, rocks, embers and smoke. */
+  private drawMeteorAir(g: Phaser.GameObjects.Graphics, dt: number) {
+    const cam = this.cameras.main;
+    this.meteorFx = this.meteorFx.filter((m) => (m.age += dt) < m.fall + METEOR_AFTER);
+    for (const m of this.meteorFx) {
+      if (m.age < m.fall) {
+        const t = m.age / m.fall;
+        const k = t * t; // speeds up as it falls
+        const sx = m.x + METEOR_FROM_X;
+        const sy = m.y + METEOR_FROM_Y;
+        const px = sx + (m.x - sx) * k;
+        const py = sy + (m.y - sy) * k;
+        const dx = (m.x - sx) / Math.hypot(m.x - sx, m.y - sy);
+        const dy = (m.y - sy) / Math.hypot(m.x - sx, m.y - sy);
+        const R = m.r * (0.2 + 0.14 * t);
+        // the fiery tail, hot at the rock and smoky at the end
+        const tail = [0xfff4c0, 0xffd040, 0xff9020, 0xff5a10, 0xd02a08, 0x6a2a1a, 0x3a2a2a];
+        for (let i = 13; i >= 1; i--) {
+          const back = i * R * 0.55 * (0.6 + 0.4 * t);
+          const wob = Math.sin(m.age * 30 + i) * R * 0.12;
+          const cx = px - dx * back + dy * wob;
+          const cy = py - dy * back - dx * wob;
+          const c = tail[Math.min(tail.length - 1, Math.floor(i / 2))];
+          g.fillStyle(c, 0.75 * (1 - i / 15)).fillCircle(cx, cy, R * (1.15 - i * 0.06));
+        }
+        // the glow round it, its rocky body, lava cracks and the hot front
+        g.fillStyle(0xff6a1a, 0.28).fillCircle(px, py, R * 1.9);
+        g.fillStyle(0xffa030, 0.5).fillCircle(px, py, R * 1.35);
+        const rock: { x: number; y: number }[] = [];
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2 + m.age * 2;
+          const rr = R * (0.85 + 0.18 * Math.sin(i * 2.7));
+          rock.push({ x: px + Math.cos(a) * rr, y: py + Math.sin(a) * rr });
+        }
+        g.fillStyle(0x4a2a1a, 1).fillPoints(rock, true);
+        g.lineStyle(2, 0xff7a20, 0.95).lineBetween(px - R * 0.5, py - R * 0.1, px + R * 0.1, py + R * 0.3).lineBetween(px + R * 0.1, py + R * 0.3, px + R * 0.45, py - R * 0.2);
+        g.fillStyle(0xffe080, 0.9).fillCircle(px + dx * R * 0.45, py + dy * R * 0.45, R * 0.45);
+        g.fillStyle(0xffffff, 0.9).fillCircle(px + dx * R * 0.6, py + dy * R * 0.6, R * 0.2);
+        if (Math.random() < 0.7) m.bits.push({ x: px, y: py, z: 0, vx: (Math.random() - 0.5) * 60 - dx * 40, vy: (Math.random() - 0.5) * 60 - dy * 40, vz: 0, size: 2 + Math.random() * 2, rock: false, life: 0.5, age: 0 });
+      } else if (!m.hit) {
+        m.hit = true;
+        cam.shake(480, 0.028);
+        cam.flash(140, 255, 150, 60);
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 80 + Math.random() * 150;
+          m.bits.push({ x: m.x, y: m.y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * RONIN_FLAT, vz: 120 + Math.random() * 160, size: 3 + Math.random() * 4, rock: true, life: 1.1, age: 0 });
+        }
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 40 + Math.random() * 180;
+          m.bits.push({ x: m.x, y: m.y - 6, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * RONIN_FLAT - 30, vz: 0, size: 2 + Math.random() * 2, rock: false, life: 0.6 + Math.random() * 0.6, age: 0 });
+        }
+      }
+      if (m.hit) {
+        const at = m.age - m.fall;
+        // the fireball: white flash, then yellow, orange and red layers swelling and burning out
+        const b = Math.min(1, at / 0.35);
+        const gone = Math.max(0, 1 - at / 0.75);
+        if (gone > 0) {
+          const R = m.r * (0.5 + 0.7 * (1 - (1 - b) ** 3));
+          g.fillStyle(0x8a1a08, 0.45 * gone).fillCircle(m.x, m.y - R * 0.35, R * 1.05);
+          g.fillStyle(0xff4a10, 0.6 * gone).fillCircle(m.x, m.y - R * 0.4, R * 0.85);
+          g.fillStyle(0xff9a20, 0.75 * gone).fillCircle(m.x, m.y - R * 0.45, R * 0.62);
+          g.fillStyle(0xffe070, 0.85 * gone).fillCircle(m.x, m.y - R * 0.5, R * 0.4 * (1 - 0.5 * b));
+          g.fillStyle(0xffffff, Math.max(0, 1 - at / 0.18)).fillCircle(m.x, m.y - R * 0.5, R * 0.3);
+        }
+        // two shock rings rolling out over the ground
+        for (let j = 0; j < 2; j++) {
+          const rt = (at - j * 0.12) / 0.55;
+          if (rt < 0 || rt > 1) continue;
+          const rr = m.r * (0.4 + 1.4 * rt);
+          g.lineStyle(4 - j * 2, j ? 0xffd080 : 0xff8a30, 0.8 * (1 - rt)).strokeEllipse(m.x, m.y, rr * 2, rr * 2 * RONIN_FLAT);
+        }
+        // a mushroom of smoke rising and thinning
+        const st = Math.max(0, at - 0.25);
+        const sm = Math.max(0, 1 - st / 2);
+        if (sm > 0 && at > 0.25) {
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + 0.4;
+            const sx = m.x + Math.cos(a) * m.r * (0.3 + 0.25 * st);
+            const sy = m.y - 10 - st * 26 + Math.sin(a) * m.r * 0.18;
+            g.fillStyle(i % 2 ? 0x4a3a38 : 0x6a5a55, 0.32 * sm).fillCircle(sx, sy, m.r * (0.22 + 0.12 * st));
+          }
+        }
+      }
+      // embers, sparks and flying rocks
+      m.bits = m.bits.filter((b) => (b.age += dt) < b.life);
+      for (const b of m.bits) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.vx *= 0.94;
+        b.vy *= 0.94;
+        const k = 1 - b.age / b.life;
+        if (b.rock) {
+          b.z = Math.max(0, b.z + b.vz * dt);
+          b.vz -= 520 * dt;
+          g.fillStyle(0x000000, 0.25 * k).fillEllipse(b.x, b.y, b.size * 1.6, b.size * 0.7);
+          g.fillStyle(0x3a2418, k).fillRect(b.x - b.size / 2, b.y - b.z - b.size / 2, b.size, b.size);
+          g.fillStyle(0xff7a20, k).fillRect(b.x - b.size / 2, b.y - b.z - b.size / 2, b.size / 2, b.size / 2);
+        } else {
+          b.y -= 25 * dt;
+          const sz = b.size * (0.4 + 0.6 * k);
+          g.fillStyle(k > 0.6 ? 0xffe080 : k > 0.3 ? 0xff8a20 : 0xc03010, 0.95 * k).fillRect(b.x - sz / 2, b.y - sz / 2, sz, sz);
+        }
+      }
+    }
+  }
+
   private addCrater(x: number, y: number) {
     const rim: number[] = [];
     for (let i = 0; i < 18; i++) rim.push(0.86 + Math.random() * 0.24);
@@ -4629,6 +4787,7 @@ export class GameScene extends Phaser.Scene {
     floor.clear();
     sky.clear();
     this.drawCraterGround(floor, _dt);
+    this.drawMeteorGround(floor);
     const now = this.time.now;
     if (state.timeStop > 0) floor.fillStyle(0x1a2050, 0.45).fillRect(0, 0, WORLD_W, WORLD_H);
     if (state.timeStop > 0 && !this.wasTimeStopped) this.cameras.main.flash(200, 200, 210, 255);
@@ -4648,6 +4807,11 @@ export class GameScene extends Phaser.Scene {
         this.zoltraks.add(id);
         const [, , , angS, lenS] = z.kind.split(":");
         this.playZoltrak(z.x, z.y, Number(angS), Number(lenS));
+      }
+      if (z.kind.startsWith("fxd:skymeteor:") && !this.zoltraks.has(id)) {
+        this.zoltraks.add(id);
+        this.meteorFx.push({ x: z.x, y: z.y, r: z.radius, fall: Math.max(0.2, z.life), age: 0, hit: false, bits: [] });
+        if (this.meteorFx.length > 4) this.meteorFx.shift();
       }
       if (z.kind.startsWith("fxd:icefall:") && !this.zoltraks.has(id)) {
         this.zoltraks.add(id);

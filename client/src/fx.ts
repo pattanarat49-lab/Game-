@@ -299,6 +299,7 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
         sky.lineStyle(2, 0x000000, 0.5).strokeRoundedRect(z.x - r * 0.45, y - r * 0.5, r * 0.9, r * 0.8, 6);
         break;
       case "icefall":
+      case "skymeteor":
         break; // WINTER ICICLES: the user's falling icicle (GameScene.playIcefall)
       case "blade":
         sky.fillStyle(light, 0.95).fillTriangle(z.x - 6, y - 70, z.x + 6, y - 70, z.x, y);

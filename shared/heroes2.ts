@@ -319,7 +319,7 @@ const ROSTER = {
     ]]),
   madara: hero("mage", "Ancient Warlord", "Ghost of the war", 110, shoot(orb("ff4000", 4), 26, 0.6), "Fire magic.",
     ["SKY METEOR", 12, "a meteor falls on the aimed spot.", [
-      { do: "drop", at: 160, delay: 1.2, radius: 80, look: "meteor", color: "8a5a3a", dmg: 120, stun: 0.5 },
+      { do: "drop", at: 160, delay: 1.2, radius: 80, look: "skymeteor", color: "8a5a3a", dmg: 120, stun: 0.5 },
     ]],
     ["SPIRIT ARMOR", 14, "a purple flaming spirit armour: half damage taken for 4s, and its arm swings ahead.", [
       { do: "buff", dur: 4, armor: 0.5, color: "8a40ff" },
