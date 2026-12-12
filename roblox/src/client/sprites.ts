@@ -92,6 +92,8 @@ export interface KatanaLook {
 	tip: Color3;
 	guard: Color3;
 	collar: Color3;
+	/** A long tapering point instead of the small diamond tip. */
+	sharp?: boolean;
 }
 const rad = math.rad;
 function eraseRows(rects: [number, number, number, number][]): [number, number, number][] {
@@ -128,6 +130,7 @@ const SWORDS: Record<string, SwordRig> = {
 			tip: Color3.fromRGB(128, 132, 148),
 			guard: Color3.fromRGB(58, 56, 64),
 			collar: Color3.fromRGB(214, 164, 52),
+			sharp: true,
 		},
 	},
 };
@@ -170,9 +173,45 @@ const KATANA_PARTS: [string, number, number, number, Color3 | "guard" | "collar"
 	["Tip", -0.9, -0.9, 1.06, "tip", 3, true],
 ];
 
+/** Where a sharp blade starts to taper (picture pixels back from the point). */
+const SHARP_FROM = 4.2;
+/**
+ * A sharp point: steps of blade and outline that narrow to nothing, both ends counted back from the
+ * point: [name, from tip, to tip, thickness, outline?].
+ */
+const SHARP_PARTS: [string, number, number, number, boolean][] = [
+	["SharpLine1", SHARP_FROM, 3.0, 2.3, true],
+	["SharpLine2", 3.0, 1.9, 1.9, true],
+	["SharpLine3", 1.9, 0.9, 1.45, true],
+	["SharpLine4", 0.9, -0.2, 0.95, true],
+	["Sharp1", SHARP_FROM, 3.0, 1.35, false],
+	["Sharp2", 3.0, 1.9, 1.0, false],
+	["Sharp3", 1.9, 0.9, 0.62, false],
+	["Sharp4", 0.9, 0.15, 0.3, false],
+];
+
 /** Builds the Frames of one straight katana in `group` (placed later by placeKatana). */
 function buildKatana(group: Frame, look: KatanaLook = STEEL) {
+	if (look.sharp) {
+		group.SetAttribute("sharp", true);
+		for (const [name, , , , outline] of SHARP_PARTS) {
+			const f = new Instance("Frame");
+			f.Name = name;
+			f.BorderSizePixel = 0;
+			f.AnchorPoint = new Vector2(0.5, 0.5);
+			f.ZIndex = outline ? 1 : 2;
+			f.BackgroundColor3 = outline ? KATANA_LINE : Color3.fromRGB(255, 255, 255);
+			if (!outline) {
+				const g = new Instance("UIGradient");
+				g.Color = look.blade;
+				g.Rotation = 90;
+				g.Parent = f;
+			}
+			f.Parent = group;
+		}
+	}
 	for (const [name, , , , part, z, diamond] of KATANA_PARTS) {
+		if (look.sharp && (name === "Tip" || name === "TipLine")) continue;
 		const color = part === "guard" ? look.guard : part === "collar" ? look.collar : part === "tip" ? look.tip : part;
 		const f = new Instance("Frame");
 		f.Name = name;
@@ -199,12 +238,32 @@ function placeKatana(group: Frame, w: number, h: number, mirrored: boolean, gx: 
 	const a = math.rad(deg);
 	const ca = math.cos(a);
 	const sa = math.sin(a);
+	const sharp = group.GetAttribute("sharp") === true;
+	if (sharp) {
+		for (const [name, from, to, thick] of SHARP_PARTS) {
+			const f = group.FindFirstChild(name) as Frame | undefined;
+			if (!f) continue;
+			const u0 = len - from;
+			const u1 = len - to;
+			const mid = (u0 + u1) / 2;
+			let cx = gx + 0.5 + ca * mid;
+			const cy = gy + 0.5 + sa * mid;
+			let rot = deg;
+			if (mirrored) {
+				cx = w - cx;
+				rot = 180 - deg;
+			}
+			f.Position = UDim2.fromScale(cx / w, cy / h);
+			f.Size = UDim2.fromScale((u1 - u0) / w, thick / h);
+			f.Rotation = rot;
+		}
+	}
 	for (const [name, u0raw, u1raw, thick, , , diamond] of KATANA_PARTS) {
 		const f = group.FindFirstChild(name) as Frame | undefined;
 		if (!f) continue;
-		// Negative ends count back from the tip.
+		// Negative ends count back from the tip (a sharp blade's body stops where its point starts).
 		const u0 = u0raw < 0 && (name === "Tip" || name === "TipLine") ? len + u0raw : u0raw;
-		const u1 = u1raw < 0 && name !== "Grip" && !diamond ? len + u1raw : u1raw;
+		const u1 = sharp && (name === "Line" || name === "Blade") ? len - SHARP_FROM : u1raw < 0 && name !== "Grip" && !diamond ? len + u1raw : u1raw;
 		const mid = (u0 + u1) / 2;
 		let cx = gx + 0.5 + ca * mid;
 		const cy = gy + 0.5 + sa * mid;
