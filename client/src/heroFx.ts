@@ -6,6 +6,7 @@
 
 import Phaser from "phaser";
 import { heroOf } from "../../shared/game";
+import { shiftHue, skillLook } from "../../shared/skillfx";
 
 export interface HeroFxStyle {
   color: number;
@@ -136,23 +137,236 @@ export function playHeroAttackFx(scene: Phaser.Scene, heroId: string, x: number,
   }
 }
 
-/** Casting a skill: a spinning circle on the ground, a glow on the hero and a ring of rising particles. */
-export function playHeroCastFx(scene: Phaser.Scene, heroId: string, x: number, y: number) {
+/** Run `fn` a little later (the pieces of a cast that come one after another). */
+function later(scene: Phaser.Scene, ms: number, fn: () => void) {
+  if (ms <= 0) fn();
+  else scene.time.delayedCall(ms, fn);
+}
+
+/** Casts draw their pictures this much bigger and slower than the numbers below. */
+const CAST_SIZE = 1.7;
+const CAST_TIME = 1.2;
+
+/**
+ * Casting a skill: each skill of each hero has its own look (shared/skillfx.ts skillLook): the shape of the burst
+ * (motif), its two particle pictures, a second colour turned from the hero's own, and small changes in count,
+ * turn and size. `slot` is 1 for the first skill (Q), 2 for the second (E).
+ */
+export function playHeroCastFx(scene: Phaser.Scene, heroId: string, slot: number, x: number, y: number, aim: number) {
   const s = heroFxStyle(heroId);
-  flash(scene, s.ring, x, y + 2, s.color, { scale: 0.35, to: 0.95, ms: 600, spin: 1.5, alpha: 1, depth: y - 1, shadow: true });
-  flash(scene, s.ring, x, y + 2, s.core, { scale: 0.3, to: 0.8, ms: 450, spin: -1, alpha: 0.6, depth: y - 1, add: true });
-  flash(scene, "fx_light_02", x, y - 8, s.color, { scale: 0.2, to: 0.6, ms: 400, alpha: 0.7, add: true });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
-    const r = 10;
-    flash(scene, s.bits[i % s.bits.length], x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5, s.color, {
-      scale: 1,
-      to: 0.3,
-      ms: 560 + Math.random() * 220,
-      dx: Math.cos(a) * 26,
-      dy: Math.sin(a) * 13 - 34,
-      spin: 3,
-    });
+  const look = skillLook(heroId, slot);
+  const c1 = s.color;
+  const c2 = shiftHue(s.color, look.hue);
+  const core = s.core;
+  const [ta, tb] = look.tex;
+  const z = look.size;
+  const n = look.n;
+  const turn = look.spin;
+  const by = y - 8; // the middle of the body
+  const ca = Math.cos(aim);
+  const sa = Math.sin(aim);
+  const ground = y - 1; // depth just under the hero
+  // the particle pictures are small (48-96 px): casts draw them bigger than attacks do
+  const put = (key: string, px: number, py: number, tint: number, o: { scale: number; to: number; ms: number; rot?: number; alpha?: number; depth?: number; spin?: number; dx?: number; dy?: number; add?: boolean; shadow?: boolean }) =>
+    flash(scene, key, px, py, tint, { ...o, scale: o.scale * CAST_SIZE, to: o.to * CAST_SIZE, ms: o.ms * CAST_TIME });
+  // a quick glow on the hero first, so every cast shows where it came from
+  put("fx_circle_05", x, by, core, { scale: 0.2 * z, to: 0.45 * z, ms: 220, alpha: 0.45, add: true });
+  switch (look.motif) {
+    case "nova": {
+      const k = 8 + n * 2;
+      put("fx_circle_05", x, by, core, { scale: 0.3 * z, to: 0.9 * z, ms: 260, alpha: 0.5, add: true });
+      for (let i = 0; i < k; i++) {
+        const a = (i / k) * Math.PI * 2 + aim;
+        const d = (i % 2 === 0 ? 46 : 30) * z;
+        put(ta, x + Math.cos(a) * 6, by + Math.sin(a) * 4, i % 2 === 0 ? c1 : c2, { scale: 0.45 * z, to: 0.15, ms: 420, rot: a + Math.PI / 2, dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.7, add: true });
+      }
+      later(scene, 120, () => put(tb, x, by, c2, { scale: 0.3 * z, to: 0.75 * z, ms: 360, spin: turn * 1.5, alpha: 0.8, add: true }));
+      break;
+    }
+    case "spiral": {
+      const k = 10 + n * 2;
+      for (let i = 0; i < k; i++) {
+        later(scene, i * 35, () => {
+          const a = i * 0.75 * turn + aim;
+          const r = 16 * z;
+          put(i % 3 === 2 ? tb : ta, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5 - i * 3, i % 2 === 0 ? c1 : c2, {
+            scale: 0.5 * z,
+            to: 0.15,
+            ms: 460,
+            dx: Math.cos(a + turn * 1.2) * 8,
+            dy: -26,
+            spin: turn * 3,
+            add: true,
+          });
+        });
+      }
+      break;
+    }
+    case "pillar": {
+      put(tb, x, y + 1, c2, { scale: 0.3 * z, to: 0.85 * z, ms: 620, alpha: 0.9, depth: ground });
+      // a column: soft pieces stacked close, each drifting up, the top one last with a star
+      const k = 7 + n;
+      for (let i = 0; i < k; i++) {
+        later(scene, i * 35, () => put(ta, x, y - 2 - i * 7 * z, i % 2 === 0 ? c1 : core, { scale: 0.42 * z, to: 0.22 * z, ms: 560, dy: -26, alpha: 0.9, add: true }));
+      }
+      later(scene, k * 35, () => put("fx_star_08", x, y - 8 - k * 7 * z, core, { scale: 0.2, to: 0.6 * z, ms: 320, spin: turn * 2, add: true }));
+      break;
+    }
+    case "comet": {
+      const k = 6 + n;
+      for (let i = 0; i < k; i++) {
+        const d = (10 + i * 12) * z;
+        later(scene, i * 28, () => {
+          put(ta, x + ca * d, by + sa * d, i === k - 1 ? core : c1, { scale: (0.65 - i * 0.04) * z, to: 0.1, ms: 380, rot: aim + Math.PI / 2, dx: ca * 18, dy: sa * 18, add: true });
+          if (i % 2 === 1) put(tb, x + ca * (d - 8), by + sa * (d - 8), c2, { scale: 0.35 * z, to: 0.6 * z, ms: 520, alpha: 0.55, spin: turn });
+        });
+      }
+      break;
+    }
+    case "crown": {
+      const k = 6 + n;
+      const hy = y - 34;
+      for (let i = 0; i < k; i++) {
+        const a = (i / k) * Math.PI * 2;
+        later(scene, i * 50, () => put(ta, x + Math.cos(a) * 14 * z, hy + Math.sin(a) * 5, i % 2 === 0 ? c1 : core, { scale: 0.15, to: 0.42 * z, ms: 560, spin: turn * 2.5, dx: Math.cos(a + turn * 1.4) * 6, dy: -6, add: true }));
+      }
+      put(tb, x, hy - 4, c2, { scale: 0.2, to: 0.55 * z, ms: 640, spin: turn, alpha: 0.85, add: true });
+      put("fx_circle_05", x, hy, c1, { scale: 0.4 * z, to: 0.7 * z, ms: 500, alpha: 0.35, add: true });
+      break;
+    }
+    case "petals": {
+      const k = 9 + n * 2;
+      for (let i = 0; i < k; i++) {
+        const px = x + ((i * 37) % 60) - 30;
+        const py = y - 46 + ((i * 23) % 24);
+        later(scene, i * 45, () => put(i % 3 === 0 ? tb : ta, px, py, i % 2 === 0 ? c1 : c2, { scale: 0.55 * z, to: 0.25, ms: 820, rot: i, spin: turn * 3, dx: turn * 10, dy: 40, alpha: 0.95 }));
+      }
+      put("fx_circle_05", x, y, c2, { scale: 0.4 * z, to: 1 * z, ms: 700, alpha: 0.35, depth: ground, add: true });
+      break;
+    }
+    case "shards": {
+      const k = 7 + n;
+      put(tb, x + ca * 12, by + sa * 12, core, { scale: 0.35 * z, to: 0.8 * z, ms: 220, rot: aim, add: true });
+      for (let i = 0; i < k; i++) {
+        const a = aim + (i / (k - 1) - 0.5) * 1.1;
+        const d = (44 + (i % 3) * 12) * z;
+        put(ta, x + ca * 10, by + sa * 10, i % 2 === 0 ? c1 : c2, { scale: 0.45 * z, to: 0.18, ms: 420, rot: a, dx: Math.cos(a) * d, dy: Math.sin(a) * d, spin: turn * 1.5, shadow: i === 0 });
+      }
+      break;
+    }
+    case "ripples": {
+      const k = 3 + n;
+      for (let i = 0; i < k; i++) {
+        later(scene, i * 130, () => put(ta, x, y + 1, i % 2 === 0 ? c1 : c2, { scale: 0.2 * z, to: (0.9 + i * 0.15) * z, ms: 620, alpha: 0.9, depth: ground, spin: turn * 0.6, shadow: i === 0 }));
+      }
+      put(tb, x, by, core, { scale: 0.3 * z, to: 0.55 * z, ms: 420, spin: turn * 2, alpha: 0.8, add: true });
+      break;
+    }
+    case "orbit": {
+      const k = 4 + n;
+      for (let i = 0; i < k; i++) {
+        for (let step = 0; step < 3; step++) {
+          later(scene, step * 90, () => {
+            const a = (i / k) * Math.PI * 2 + step * 0.7 * turn;
+            const r = (18 + step * 4) * z;
+            put(step === 2 ? tb : ta, x + Math.cos(a) * r, by + Math.sin(a) * r * 0.55, i % 2 === 0 ? c1 : c2, { scale: (0.42 - step * 0.06) * z, to: 0.12, ms: 300, dx: Math.cos(a + turn * 1.57) * 10, dy: Math.sin(a + turn * 1.57) * 6, add: true });
+          });
+        }
+      }
+      break;
+    }
+    case "runes": {
+      put(ta, x, y + 1, c1, { scale: 0.55 * z, to: 0.75 * z, ms: 900, spin: turn * 1.2, alpha: 0.95, depth: ground, shadow: true });
+      put(ta, x, y + 1, core, { scale: 0.5 * z, to: 0.7 * z, ms: 700, spin: -turn * 1.6, alpha: 0.45, depth: ground, add: true });
+      const k = 4 + n;
+      for (let i = 0; i < k; i++) {
+        const a = (i / k) * Math.PI * 2 + aim;
+        later(scene, 80 + i * 70, () => put(tb, x + Math.cos(a) * 26 * z, y + Math.sin(a) * 13 * z, c2, { scale: 0.35, to: 0.8 * z, ms: 520, dy: -14, alpha: 0.95, add: true }));
+      }
+      break;
+    }
+    case "embers": {
+      put(tb, x, y + 1, c2, { scale: 0.45 * z, to: 0.8 * z, ms: 800, alpha: 0.5, depth: ground, add: true });
+      const k = 9 + n * 2;
+      for (let i = 0; i < k; i++) {
+        const a = i * 2.4;
+        const r = (8 + ((i * 13) % 20)) * z;
+        later(scene, i * 55, () => put(ta, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5, i % 3 === 0 ? core : c1, { scale: 0.45 * z, to: 0.1, ms: 900, dx: Math.sin(i) * 8 * turn, dy: -48 * z, spin: turn * 2, add: true }));
+      }
+      break;
+    }
+    case "fork": {
+      const k = 6 + n;
+      let px = x;
+      let py = by;
+      for (let i = 0; i < k; i++) {
+        const side = (i % 2 === 0 ? 1 : -1) * turn * 10 * z;
+        const d = 12 * z;
+        const nx = px + ca * d - sa * side;
+        const ny = py + sa * d + ca * side;
+        const sx = (px + nx) / 2;
+        const sy = (py + ny) / 2;
+        const rot = Math.atan2(ny - py, nx - px);
+        later(scene, i * 22, () => {
+          // a long streak for the bolt, the skill's own picture where it bends
+          put("fx_trace_04", sx, sy, i % 2 === 0 ? core : c1, { scale: 0.42 * z, to: 0.36 * z, ms: 280, rot: rot + Math.PI / 2, alpha: 1, add: true });
+          put(ta, nx, ny, c1, { scale: 0.22 * z, to: 0.08, ms: 340, spin: turn * 2, add: true });
+        });
+        px = x + ca * d * (i + 1);
+        py = by + sa * d * (i + 1);
+      }
+      later(scene, k * 22, () => put(tb, px, py, c2, { scale: 0.2, to: 0.7 * z, ms: 320, spin: turn * 2, add: true }));
+      break;
+    }
+    case "vortex": {
+      const k = 8 + n * 2;
+      for (let i = 0; i < k; i++) {
+        const a = (i / k) * Math.PI * 2;
+        const r = 52 * z;
+        put(ta, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.55, i % 2 === 0 ? c1 : c2, { scale: 1 * z, to: 0.2, ms: 420, dx: -Math.cos(a - turn * 0.6) * r * 0.9, dy: -Math.sin(a - turn * 0.6) * r * 0.5, spin: turn * 4, alpha: 0.9 });
+      }
+      later(scene, 300, () => {
+        put(tb, x, y, c1, { scale: 0.25, to: 1 * z, ms: 480, spin: turn * 3, depth: ground, shadow: true });
+        put("fx_circle_05", x, by, core, { scale: 0.2, to: 0.7 * z, ms: 300, alpha: 0.8, add: true });
+      });
+      break;
+    }
+    case "starfall": {
+      const tx = x + ca * 60 * z;
+      const ty = y + sa * 60 * z;
+      const k = 5 + n;
+      for (let i = 0; i < k; i++) {
+        const ox = ((i * 29) % 36) - 18;
+        const oy = ((i * 17) % 16) - 8;
+        later(scene, i * 70, () => put(ta, tx + ox - 14 * turn, ty + oy - 70, i % 2 === 0 ? c1 : core, { scale: 0.7 * z, to: 0.4 * z, ms: 300, dx: 14 * turn, dy: 70, spin: turn * 3, add: true }));
+        later(scene, i * 70 + 280, () => put(tb, tx + ox, ty + oy, c2, { scale: 0.25, to: 0.7 * z, ms: 340, alpha: 0.9, add: true }));
+      }
+      break;
+    }
+    case "fan": {
+      const k = 5 + n;
+      for (let i = 0; i < k; i++) {
+        const a = aim + (i / (k - 1) - 0.5) * 1.6 * turn;
+        const d = 26 * z;
+        later(scene, i * 40, () => put(ta, x + Math.cos(a) * d, by + Math.sin(a) * d, i % 2 === 0 ? c1 : c2, { scale: 0.45 * z, to: 0.75 * z, ms: 300, rot: a, dx: Math.cos(a) * 10, dy: Math.sin(a) * 10, shadow: i === 0 }));
+      }
+      later(scene, k * 40, () => put(tb, x + ca * 30 * z, by + sa * 30 * z, core, { scale: 0.2, to: 0.6 * z, ms: 260, rot: aim, add: true }));
+      break;
+    }
+    case "cross": {
+      const cx = x + ca * 20 * z;
+      const cy = by + sa * 20 * z;
+      put(ta, cx, cy, c1, { scale: 0.3 * z, to: 1.05 * z, ms: 380, rot: aim + Math.PI / 4, alpha: 1, shadow: true });
+      later(scene, 90, () => put(ta, cx, cy, c2, { scale: 0.3 * z, to: 1.05 * z, ms: 380, rot: aim - Math.PI / 4, alpha: 1, shadow: true }));
+      later(scene, 160, () => {
+        put(tb, cx, cy, core, { scale: 0.2, to: 0.7 * z, ms: 300, spin: turn * 2, add: true });
+        for (let i = 0; i < 4 + n; i++) {
+          const a = aim + Math.PI / 4 + (i * Math.PI) / 2;
+          put("fx_spark_05", cx, cy, i % 2 === 0 ? c1 : c2, { scale: 0.25 * z, to: 0.05, ms: 360, dx: Math.cos(a) * 32 * z, dy: Math.sin(a) * 32 * z, add: true });
+        }
+      });
+      break;
+    }
   }
 }
 

@@ -369,6 +369,7 @@ export const JS = {
 	},
 	str_repeat: (s: string, n: number) => string.rep(s, n),
 	str_charAt: (s: string, i: number) => string.sub(s, i + 1, i + 1),
+	str_charCodeAt: (s: string, i: number) => string.byte(s, i + 1)[0] ?? 0,
 
 	// ---------- numbers ----------
 	num_toFixed: (n: number, digits = 0) => string.format(`%.${digits}f`, n),

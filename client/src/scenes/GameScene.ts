@@ -1869,7 +1869,7 @@ export class GameScene extends Phaser.Scene {
 
   private playSkillEffect(skill: SkillDef, x: number, y: number, aim: number, view?: PlayerView) {
     const cam = this.cameras.main;
-    if (view) playHeroCastFx(this, view.heroId, x, y);
+    if (view) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
     switch (skill.kind) {
       case "combo": {
         this.sparks.explode(10, x, y);
