@@ -154,6 +154,25 @@ interface Effect {
   range0?: number;
 }
 
+/** FINAL BLOW's crater: the ground caves in where the punch lands (user request 2026-12-12). */
+interface Crater {
+  x: number;
+  y: number;
+  age: number;
+  /** Jagged rim of the pit, as a radius per point (fraction of CRATER_R). */
+  rim: number[];
+  /** Cracks running out of the rim: polylines, from the rim outward. */
+  cracks: { x: number; y: number }[][];
+  /** Rock chunks thrown up: direction, speed, launch speed up, size, colour. */
+  rocks: { a: number; v: number; up: number; s: number; c: number }[];
+  /** Dust puffs rolling out along the ground. */
+  dust: { a: number; d: number; r: number }[];
+}
+const CRATER_R = 42; // pit radius (px); cracks reach ~2.5x
+const CRATER_LIFE = 5; // seconds the crater stays, fading over the last 1.5s
+const CRATER_FLAT = 0.82; // the pit is a little flatter than round (seen from above, slightly tilted)
+const CRATER_GRAVITY = 520;
+
 /** Effects fired out from the hero: drawn only up to the first wall (user request 2026-10-11). */
 const WALL_CUT_FX = new Set<Effect["kind"]>(["jab", "line", "gatling", "bluelaser", "purple", "kick", "tkick"]);
 
@@ -390,6 +409,7 @@ export class GameScene extends Phaser.Scene {
   private draft?: DraftScreen;
   private effects: Effect[] = [];
   private fx!: Phaser.GameObjects.Graphics;
+  private craters: Crater[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
   /** ALIEN TRANSFORM's pick wheel: one icon and name per alien. */
   private formIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
@@ -1900,9 +1920,10 @@ export class GameScene extends Phaser.Scene {
         break;
       case "onepunch":
         this.effects.push({ kind: "impact", x, y, aim, range: skill.radius * 2.2, arc: 2.4, age: 0, life: 0.5 });
-        cam.shake(350, 0.025);
-        cam.flash(120, 255, 255, 255);
+        cam.shake(650, 0.04);
+        cam.flash(160, 255, 255, 255);
         this.sparks.explode(40, x + Math.cos(aim) * 30, y + Math.sin(aim) * 30);
+        this.addCrater(x + Math.cos(aim) * 26, y + 6 + Math.sin(aim) * 26 * CRATER_FLAT);
         break;
       case "heal":
         this.effects.push({ kind: "heal", x, y: y + 5, aim, range: skill.radius, arc: 0, age: 0, life: 0.8 });
@@ -2229,6 +2250,7 @@ export class GameScene extends Phaser.Scene {
     g.clear();
     this.effects = this.effects.filter((e) => (e.age += dt) < e.life);
     this.drawStuns(g);
+    this.drawCraterAir(g);
     for (const e of this.effects) {
       const t = e.age / e.life;
       if (e.follow?.body.active) {
@@ -4092,11 +4114,140 @@ export class GameScene extends Phaser.Scene {
     return false;
   }
 
+  /** FINAL BLOW hits the ground: a big pit, cracks, rocks flying, dust rolling out. */
+  private addCrater(x: number, y: number) {
+    const rim: number[] = [];
+    for (let i = 0; i < 18; i++) rim.push(0.86 + Math.random() * 0.24);
+    const cracks: { x: number; y: number }[][] = [];
+    const n = 13;
+    for (let i = 0; i < n; i++) {
+      let a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      let d = CRATER_R * 0.95;
+      const len = CRATER_R * (1.1 + Math.random() * 1.5);
+      const line = [{ x: Math.cos(a) * d, y: Math.sin(a) * d }];
+      while (d < CRATER_R + len) {
+        d += 7 + Math.random() * 9;
+        a += (Math.random() - 0.5) * 0.32;
+        line.push({ x: Math.cos(a) * d, y: Math.sin(a) * d });
+        if (Math.random() < 0.16 && d < CRATER_R + len * 0.7) {
+          // a small branch splitting off
+          const b = a + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.3);
+          const bl = 10 + Math.random() * 16;
+          cracks.push([{ x: Math.cos(a) * d, y: Math.sin(a) * d }, { x: Math.cos(b) * (d + bl * 0.5), y: Math.sin(b) * (d + bl * 0.5) }, { x: Math.cos(b) * (d + bl), y: Math.sin(b) * (d + bl) }]);
+        }
+      }
+      cracks.push(line);
+    }
+    const rocks: Crater["rocks"] = [];
+    const colors = [0x7a5a3e, 0x5e4430, 0x8f6d4c, 0x4a3524, 0xa38463];
+    for (let i = 0; i < 22; i++) {
+      rocks.push({ a: Math.random() * Math.PI * 2, v: 40 + Math.random() * 110, up: 120 + Math.random() * 170, s: 2 + Math.random() * 4, c: colors[i % colors.length] });
+    }
+    const dust: Crater["dust"] = [];
+    for (let i = 0; i < 16; i++) dust.push({ a: (i / 16) * Math.PI * 2 + Math.random() * 0.3, d: 0.7 + Math.random() * 0.6, r: 9 + Math.random() * 9 });
+    this.craters.push({ x, y, age: 0, rim, cracks, rocks, dust });
+    if (this.craters.length > 4) this.craters.shift();
+  }
+
+  /** The ground part of each crater (under the heroes): scorch, pit, rim and cracks, and fallen rocks. */
+  private drawCraterGround(g: Phaser.GameObjects.Graphics, dt: number) {
+    this.craters = this.craters.filter((c) => (c.age += dt) < CRATER_LIFE);
+    for (const c of this.craters) {
+      const fade = Math.min(1, (CRATER_LIFE - c.age) / 1.5);
+      const grow = Math.min(1, c.age / 0.12);
+      const R = CRATER_R * (0.5 + 0.5 * grow);
+      const ring = (k: number, dx = 0, dy = 0) =>
+        c.rim.map((r, i) => {
+          const a = (i / c.rim.length) * Math.PI * 2;
+          return { x: c.x + dx + Math.cos(a) * R * r * k, y: c.y + dy + Math.sin(a) * R * r * k * CRATER_FLAT };
+        });
+      // scorched, pushed-up ground round the pit
+      g.fillStyle(0x3a2a1c, 0.3 * fade).fillEllipse(c.x, c.y, R * 3.4, R * 3.4 * CRATER_FLAT);
+      g.fillStyle(0x2a1d12, 0.35 * fade).fillEllipse(c.x, c.y, R * 2.6, R * 2.6 * CRATER_FLAT);
+      // cracks grow out over the first 0.3s
+      const reach = Math.min(1, c.age / 0.3);
+      for (const line of c.cracks) {
+        const last = Math.max(1, Math.round((line.length - 1) * reach));
+        for (let i = 0; i < last; i++) {
+          const w = Math.max(1, 3.5 - i * 0.6);
+          const p0 = line[i];
+          const p1 = line[i + 1];
+          g.lineStyle(w + 1, 0x4a3726, 0.35 * fade); // broken, lifted edge
+          g.lineBetween(c.x + p0.x, c.y + p0.y * CRATER_FLAT, c.x + p1.x, c.y + p1.y * CRATER_FLAT);
+          g.lineStyle(w, 0x120a05, 0.95 * fade);
+          g.lineBetween(c.x + p0.x, c.y + p0.y * CRATER_FLAT, c.x + p1.x, c.y + p1.y * CRATER_FLAT);
+        }
+      }
+      // the pit: rim, walls and a dark bottom, lit from the top-left
+      g.fillStyle(0x9c7b55, fade).fillPoints(ring(1.12), true);
+      g.fillStyle(0x5a4130, fade).fillPoints(ring(0.95), true);
+      g.fillStyle(0x3a281b, fade).fillPoints(ring(0.75, 3, 3), true);
+      g.fillStyle(0x23170e, fade).fillPoints(ring(0.5, 5, 5), true);
+      g.fillStyle(0x0e0805, fade).fillPoints(ring(0.25, 6, 6), true);
+      g.lineStyle(2, 0xc9a77a, 0.8 * fade);
+      g.beginPath();
+      g.arc(c.x, c.y, R * 0.98, Math.PI * 0.05, Math.PI * 0.95); // the lit far wall
+      g.strokePath();
+      // glowing heat at the bottom right after the blow
+      if (c.age < 0.8) g.fillStyle(0xffd27a, 0.7 * (1 - c.age / 0.8)).fillEllipse(c.x + 5, c.y + 5, R * 0.5, R * 0.5 * CRATER_FLAT);
+      // rocks that have landed stay on the ground
+      for (const r of c.rocks) {
+        const t = (2 * r.up) / CRATER_GRAVITY;
+        if (c.age < t) continue;
+        const d = R * 0.9 + r.v * t;
+        const rx = c.x + Math.cos(r.a) * d;
+        const ry = c.y + Math.sin(r.a) * d * CRATER_FLAT;
+        g.fillStyle(0x1a120a, 0.5 * fade).fillRect(rx - r.s / 2 + 1, ry - r.s / 2 + 1, r.s, r.s);
+        g.fillStyle(r.c, fade).fillRect(rx - r.s / 2, ry - r.s / 2, r.s, r.s);
+      }
+    }
+  }
+
+  /** The airborne part of each crater (over the heroes): rocks in flight, dust clouds, the shock ring. */
+  private drawCraterAir(g: Phaser.GameObjects.Graphics) {
+    for (const c of this.craters) {
+      if (c.age > 1.6) continue;
+      const t = c.age;
+      // shock ring along the ground
+      if (t < 0.45) {
+        const k = t / 0.45;
+        g.lineStyle(5 * (1 - k) + 1, 0xfff1c9, 0.9 * (1 - k));
+        g.strokeEllipse(c.x, c.y, CRATER_R * (1 + 5 * k), CRATER_R * (1 + 5 * k) * CRATER_FLAT);
+        g.lineStyle(2, 0xffffff, 0.8 * (1 - k));
+        g.strokeEllipse(c.x, c.y, CRATER_R * (0.6 + 3.5 * k), CRATER_R * (0.6 + 3.5 * k) * CRATER_FLAT);
+      }
+      // dust rolling outward and rising
+      const dk = Math.min(1, t / 1.6);
+      for (const p of c.dust) {
+        const d = CRATER_R * (0.9 + 1.6 * p.d * Math.sqrt(dk));
+        const px = c.x + Math.cos(p.a) * d;
+        const py = c.y + Math.sin(p.a) * d * CRATER_FLAT - 14 * dk;
+        g.fillStyle(0xcdb89a, 0.55 * (1 - dk));
+        g.fillCircle(px, py, p.r * (0.6 + 1.1 * dk));
+        g.fillStyle(0xe8dccb, 0.35 * (1 - dk));
+        g.fillCircle(px - 2, py - 3, p.r * (0.35 + 0.7 * dk));
+      }
+      // rocks in flight
+      for (const r of c.rocks) {
+        const fall = (2 * r.up) / CRATER_GRAVITY;
+        if (t >= fall) continue;
+        const d = CRATER_R * 0.9 + r.v * t;
+        const h = r.up * t - 0.5 * CRATER_GRAVITY * t * t;
+        const rx = c.x + Math.cos(r.a) * d;
+        const ry = c.y + Math.sin(r.a) * d * CRATER_FLAT;
+        g.fillStyle(0x000000, 0.25).fillEllipse(rx, ry, r.s * 1.4, r.s * 0.7);
+        g.fillStyle(r.c, 1).fillRect(rx - r.s / 2, ry - h - r.s / 2, r.s, r.s);
+        g.fillStyle(0xd8c2a0, 0.8).fillRect(rx - r.s / 2, ry - h - r.s / 2, Math.max(1, r.s / 2), 1);
+      }
+    }
+  }
+
   private drawZones(state: any, _dt: number) {
     const floor = this.zoneFloor;
     const sky = this.zoneSky;
     floor.clear();
     sky.clear();
+    this.drawCraterGround(floor, _dt);
     const now = this.time.now;
     if (state.timeStop > 0) floor.fillStyle(0x1a2050, 0.45).fillRect(0, 0, WORLD_W, WORLD_H);
     if (state.timeStop > 0 && !this.wasTimeStopped) this.cameras.main.flash(200, 200, 210, 255);
