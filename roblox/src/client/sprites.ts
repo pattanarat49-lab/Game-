@@ -63,7 +63,7 @@ const templates = new Map<string, BillboardGui>();
 /** The parts of a hero picture that move in the walk poses (as the web game's makeWalkFrames cuts it). */
 const GROUPS = ["Side", "LegL", "LegR", "FillL", "FillR", "Body", "Head", "UnderL", "UnderR", "ArmL", "ArmR", "GloveL", "GloveR", "SwordL", "SwordR", "SwordM"] as const;
 type GroupName = (typeof GROUPS)[number];
-const Z: Record<GroupName, number> = { Side: 1, LegL: 1, LegR: 1, FillL: 1, FillR: 1, Body: 2, Head: 3, UnderL: 2, UnderR: 2, ArmL: 4, ArmR: 4, GloveL: 5, GloveR: 5, SwordL: 1, SwordR: 5, SwordM: 4 };
+const Z: Record<GroupName, number> = { Side: 1, LegL: 1, LegR: 1, FillL: 1, FillR: 1, Body: 2, Head: 3, UnderL: 2, UnderR: 2, ArmL: 4, ArmR: 4, GloveL: 5, GloveR: 5, SwordL: 6, SwordR: 6, SwordM: 4 };
 
 /**
  * Heroes who hold pixel katanas drawn here as their own parts (not cut out of the picture), so the
@@ -98,75 +98,90 @@ export function swordRig(hero: string): SwordRig | undefined {
 	return SWORDS[hero];
 }
 
-const KATANA_LINE = Color3.fromRGB(16, 14, 20);
-const KATANA_GRIP = Color3.fromRGB(40, 38, 54);
-const KATANA_WRAP = Color3.fromRGB(205, 200, 190);
-const KATANA_GUARD = Color3.fromRGB(222, 170, 48);
-const KATANA_EDGE = Color3.fromRGB(242, 246, 250);
-const KATANA_BACK = Color3.fromRGB(116, 140, 176);
-/** Most pixel runs a hand sword can take at any angle (its pool of Frames). */
-const KATANA_POOL = 72;
+const KATANA_LINE = Color3.fromRGB(14, 13, 18);
+const KATANA_GRIP = Color3.fromRGB(34, 30, 46);
+const KATANA_WRAP = Color3.fromRGB(214, 206, 188);
+const KATANA_GUARD = Color3.fromRGB(214, 164, 52);
+const KATANA_COLLAR = Color3.fromRGB(240, 206, 110);
+const KATANA_TIP = Color3.fromRGB(236, 241, 248);
+/** The blade across its width: dark steel spine, bright polished middle, white cutting edge. */
+const KATANA_STEEL = new ColorSequence([
+	new ColorSequenceKeypoint(0, Color3.fromRGB(98, 114, 140)),
+	new ColorSequenceKeypoint(0.45, Color3.fromRGB(196, 207, 222)),
+	new ColorSequenceKeypoint(1, Color3.fromRGB(255, 255, 255)),
+]);
+/** Blade length (picture pixels, from the grip). */
+const KATANA_LEN = 13;
 
-/** A katana as horizontal pixel runs [dx, dy, len, colour] around its grip pixel, pointing at `deg`. */
-const katanas = new Map<string, [number, number, number, Color3][]>();
-function katanaRuns(deg: number, len: number, back: boolean): [number, number, number, Color3][] {
-	const key = `${deg}:${len}:${back}`;
-	const cached = katanas.get(key);
-	if (cached) return cached;
-	const ca = math.cos(rad(deg));
-	const sa = math.sin(rad(deg));
-	const px = new Map<number, Color3>();
-	const k = (x: number, y: number) => (y + 64) * 256 + (x + 64);
-	const r = len + 5;
-	for (let dy = -r; dy <= r; dy++)
-		for (let dx = -r; dx <= r; dx++) {
-			// Along the sword (u, from the grip) and across it (v).
-			const u = dx * ca + dy * sa;
-			const v = -dx * sa + dy * ca;
-			let c: Color3 | undefined;
-			if (u >= -3.5 && u < 0.5) {
-				// The grip, its wrap showing in bands.
-				if (math.abs(v) < 0.6) c = math.floor(u + 3.5) % 2 === 0 && u < -0.5 ? KATANA_WRAP : KATANA_GRIP;
-			} else if (u >= 0.5 && u < 1.5) {
-				if (math.abs(v) < 1.6) c = KATANA_GUARD;
-			} else if (u >= 1.5 && u <= len) {
-				// The blade, gently curved, its back edge a steel blue, narrowing to the tip.
-				const d = v + 0.03 * (u - 1.5) * (u - 1.5);
-				const w = u < len - 2 ? 0.62 : (0.62 * (len - u)) / 2 + 0.2;
-				if (math.abs(d) <= w) c = KATANA_EDGE;
-				else if (back && d >= -w - 0.75 && d < -w && u < len - 1) c = KATANA_BACK;
-			}
-			if (c) px.set(k(dx, dy), c);
+/**
+ * One katana's parts, along it (u, from the grip, picture pixels) and across (thickness):
+ * [name, u0, u1, thickness, colour, z, square turned 45 degrees].
+ */
+const KATANA_PARTS: [string, number, number, number, Color3 | undefined, number, boolean][] = [
+	["Line", -4.1, -0.9, 2.5, KATANA_LINE, 1, false], // outline of grip + blade (u1 is from the tip)
+	["TipLine", -0.9, -0.9, 1.9, KATANA_LINE, 1, true],
+	["Grip", -3.7, 0.3, 1.5, KATANA_GRIP, 2, false],
+	["Wrap1", -3.0, -3.0, 0.8, KATANA_WRAP, 3, true],
+	["Wrap2", -2.0, -2.0, 0.8, KATANA_WRAP, 3, true],
+	["Wrap3", -1.0, -1.0, 0.8, KATANA_WRAP, 3, true],
+	["GuardLine", 0.15, 1.55, 4.1, KATANA_LINE, 2, false],
+	["Guard", 0.4, 1.3, 3.3, KATANA_GUARD, 3, false],
+	["Collar", 1.3, 2.1, 1.7, KATANA_COLLAR, 3, false],
+	["Blade", 2.1, -0.9, 1.5, undefined, 2, false],
+	["Tip", -0.9, -0.9, 1.06, KATANA_TIP, 3, true],
+];
+
+/** Builds the Frames of one straight katana in `group` (placed later by placeKatana). */
+function buildKatana(group: Frame) {
+	for (const [name, , , , color, z, diamond] of KATANA_PARTS) {
+		const f = new Instance("Frame");
+		f.Name = name;
+		f.BorderSizePixel = 0;
+		f.AnchorPoint = new Vector2(0.5, 0.5);
+		f.ZIndex = z;
+		f.BackgroundColor3 = color ?? Color3.fromRGB(255, 255, 255);
+		if (!color) {
+			const g = new Instance("UIGradient");
+			g.Color = KATANA_STEEL;
+			g.Rotation = 90; // across the blade
+			g.Parent = f;
 		}
-	// A dark outline all round (as the picture's own lines).
-	const all = new Map<number, Color3>();
-	for (const [key2] of px) {
-		const x = (key2 % 256) - 64;
-		const y = math.floor(key2 / 256) - 64;
-		for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const n = k(x + ex, y + ey);
-			if (!px.has(n)) all.set(n, KATANA_LINE);
+		f.Parent = group;
+		if (diamond) f.SetAttribute("diamond", true);
+	}
+}
+
+/**
+ * Lays a katana built by buildKatana straight from grip pixel (gx, gy) at `deg` (unmirrored picture;
+ * mirrored pictures flip it). Rotated Frames, so the blade is a clean straight line at any angle.
+ */
+function placeKatana(group: Frame, w: number, h: number, mirrored: boolean, gx: number, gy: number, deg: number) {
+	const a = math.rad(deg);
+	const ca = math.cos(a);
+	const sa = math.sin(a);
+	for (const [name, u0raw, u1raw, thick, , , diamond] of KATANA_PARTS) {
+		const f = group.FindFirstChild(name) as Frame | undefined;
+		if (!f) continue;
+		// Negative ends count back from the tip.
+		const u0 = u0raw < 0 && (name === "Tip" || name === "TipLine") ? KATANA_LEN + u0raw : u0raw;
+		const u1 = u1raw < 0 && name !== "Grip" && !diamond ? KATANA_LEN + u1raw : u1raw;
+		const mid = (u0 + u1) / 2;
+		let cx = gx + 0.5 + ca * mid;
+		const cy = gy + 0.5 + sa * mid;
+		let rot = deg;
+		if (mirrored) {
+			cx = w - cx;
+			rot = 180 - deg;
+		}
+		f.Position = UDim2.fromScale(cx / w, cy / h);
+		if (diamond) {
+			f.Size = UDim2.fromScale(thick / w, thick / h);
+			f.Rotation = rot + 45;
+		} else {
+			f.Size = UDim2.fromScale((u1 - u0) / w, thick / h);
+			f.Rotation = rot;
 		}
 	}
-	for (const [key2, c] of px) all.set(key2, c);
-	// Same-coloured neighbours in a row become one run.
-	const runs: [number, number, number, Color3][] = [];
-	for (let dy = -r - 1; dy <= r + 1; dy++) {
-		let dx = -r - 1;
-		while (dx <= r + 1) {
-			const c = all.get(k(dx, dy));
-			if (!c) {
-				dx++;
-				continue;
-			}
-			let n = 1;
-			while (all.get(k(dx + n, dy)) === c) n++;
-			runs.push([dx, dy, n, c]);
-			dx += n;
-		}
-	}
-	katanas.set(key, runs);
-	return runs;
 }
 
 /**
@@ -254,6 +269,8 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 		t.ResetOnSpawn = false;
 		t.MaxDistance = 1000;
 		t.ClipsDescendants = false;
+		// Each part group draws as one layer (its own ZIndex); inside it, the ZIndex of its pieces.
+		t.ZIndexBehavior = Enum.ZIndexBehavior.Sibling;
 		const holder = new Instance("Frame");
 		holder.Name = "Pic";
 		holder.BackgroundTransparency = 1;
@@ -328,20 +345,11 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 				}
 			}
 			if (swords) {
-				// The sword in his teeth: drawn once, it moves with the head.
+				// Three straight katanas: one in each hand (posed by setSwords) and one in his teeth,
+				// laid once, moving with the head.
+				for (const g of [groups.SwordL, groups.SwordR, groups.SwordM]) buildKatana(g);
 				const m = swords.mouth;
-				for (const [dx, dy, len, c] of katanaRuns(math.round(math.deg(m.angle)), m.len, false)) addRun(groups.SwordM, sp, m.x + dx, m.y + dy, len, c, mirrored);
-				// The hand swords: pools of Frames that setSwords paints at each angle.
-				for (const g of [groups.SwordL, groups.SwordR]) {
-					for (let i = 0; i < KATANA_POOL; i++) {
-						const f = new Instance("Frame");
-						f.BorderSizePixel = 0;
-						f.ZIndex = g.ZIndex;
-						f.Visible = false;
-						f.Name = `p${i}`;
-						f.Parent = g;
-					}
-				}
+				placeKatana(groups.SwordM, sp.w, sp.h, mirrored, m.x, m.y, math.deg(m.angle));
 			}
 			if (gloves) {
 				for (const side of ["L", "R"]) {
@@ -385,9 +393,8 @@ export interface PoseParts {
 	gloves?: Vector2[];
 	/** The gloves' current punch offsets (picture pixels, screen directions). */
 	punch: Vector2[];
-	/** Pixel katanas (Three-Blade Ronin): the rig, its Frame pools (left hand, right hand) and what each shows now. */
+	/** Katanas (Three-Blade Ronin): the rig and what each hand sword shows now. */
 	swords?: SwordRig;
-	swordPools?: Frame[][];
 	swordShown?: string[];
 	mirrored: boolean;
 }
@@ -416,19 +423,7 @@ export function poseParts(pic: BillboardGui, hero: string, mirrored = false): Po
 		});
 	}
 	const swords = SWORDS[hero];
-	let swordPools: Frame[][] | undefined;
-	if (swords) {
-		swordPools = [];
-		for (const g of [groups.SwordL, groups.SwordR]) {
-			const pool: Frame[] = [];
-			for (let i = 0; i < KATANA_POOL; i++) {
-				const f = g?.FindFirstChild(`p${i}`) as Frame | undefined;
-				if (f) pool.push(f);
-			}
-			swordPools.push(pool);
-		}
-	}
-	return { h: sp?.h ?? 1, w, hop: HOP_ONLY.has(hero), groups, body: 0, gloves, punch: [Vector2.zero, Vector2.zero], swords, swordPools, swordShown: ["", ""], mirrored };
+	return { h: sp?.h ?? 1, w, hop: HOP_ONLY.has(hero), groups, body: 0, gloves, punch: [Vector2.zero, Vector2.zero], swords, swordShown: ["", ""], mirrored };
 }
 
 /** A hand sword's pose: its angle (radians, unmirrored picture) and how far the hand has moved (picture pixels). */
@@ -438,44 +433,22 @@ export interface SwordPose {
 	dy: number;
 }
 
-/**
- * Paints the hand swords (picture-left hand, then picture-right) at `poses`. `front` draws the
- * picture-left sword over the body too (while they slash) instead of behind it.
- */
-export function setSwords(parts: PoseParts, poses: SwordPose[], front: boolean) {
+/** Lays the hand swords (picture-left hand, then picture-right) at `poses`. */
+export function setSwords(parts: PoseParts, poses: SwordPose[]) {
 	const rig = parts.swords;
-	const pools = parts.swordPools;
 	const shown = parts.swordShown;
-	if (!rig || !pools || !shown) return;
+	if (!rig || !shown) return;
+	const h = parts.h;
 	for (let i = 0; i < 2; i++) {
 		const p = poses[i];
-		const deg = math.round(math.deg(p.angle) / 3) * 3;
-		const hx = rig.hands[i][0] + math.round(p.dx);
-		const hy = rig.hands[i][1] + math.round(p.dy);
-		const z = i === 0 && !front ? 1 : 5;
-		const key = `${deg}:${hx}:${hy}:${z}`;
+		const deg = math.round(math.deg(p.angle) * 2) / 2;
+		const gx = rig.hands[i][0] + p.dx;
+		const gy = rig.hands[i][1] + p.dy;
+		const key = `${deg}:${math.round(gx * 4)}:${math.round(gy * 4)}`;
 		if (shown[i] === key) continue;
 		shown[i] = key;
 		const group = i === 0 ? parts.groups.SwordL : parts.groups.SwordR;
-		if (group) group.ZIndex = z;
-		const runs = katanaRuns(deg, 12, true);
-		const pool = pools[i];
-		for (let j = 0; j < pool.size(); j++) {
-			const f = pool[j];
-			const r = runs[j];
-			if (!r) {
-				f.Visible = false;
-				continue;
-			}
-			const [dx, dy, len, c] = r;
-			const x = hx + dx;
-			const mx = parts.mirrored ? parts.w - x - len : x;
-			f.Position = UDim2.fromScale(mx / parts.w, (hy + dy) / parts.h);
-			f.Size = new UDim2(len / parts.w, 1, 1 / parts.h, 1);
-			f.BackgroundColor3 = c;
-			f.ZIndex = z;
-			f.Visible = true;
-		}
+		if (group) placeKatana(group, parts.w, h, parts.mirrored, gx, gy, deg);
 	}
 }
 

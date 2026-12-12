@@ -787,7 +787,7 @@ export class WorldView {
 			const reach = i === 0 ? 4 : 3;
 			poses.push({ angle, dx: math.cos(aim) * reach * ext, dy: math.sin(aim) * reach * ext });
 		}
-		setSwords(v.parts, poses, true); // both in front of the body (the left one points up past his face)
+		setSwords(v.parts, poses);
 	}
 
 	private animateHero(v: HeroView, p: Vector2, dt: number) {
