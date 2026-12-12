@@ -4685,14 +4685,26 @@ export class GameScene extends Phaser.Scene {
         const t = 1 - z.life / z.maxLife;
         floor.lineStyle(10, 0x9ab8ff, 0.3 * (1 - t)).strokeCircle(z.x, z.y, 0.1);
       } else if (z.kind === "totem") {
-        // HEAL TOTEM: a carved post with green rings pulsing out over the healing area.
+        // HEAL TOTEM: a crucifix with a soft holy glow, green rings pulsing out over the healing area.
         let img = this.zoneImages.get(id);
         if (!img) {
-          img = this.add.image(z.x, z.y, "totem").setOrigin(0.5, 0.95).setScale(2);
+          img = this.add.image(z.x, z.y, "totem").setOrigin(0.5, 0.97).setScale(1.5);
           this.zoneImages.set(id, img);
         }
         img.setDepth(z.y).setAlpha(fade);
         const pulse = (now / 500) % 1;
+        // warm light behind the cross: soft layered gold discs round the head and a glow at the foot
+        const breathe = 0.75 + 0.25 * Math.sin(now / 320);
+        for (let i = 0; i < 4; i++) {
+          floor.fillStyle(0xfff0a0, 0.07 * fade * breathe).fillCircle(z.x, z.y - 44, 12 + i * 7);
+        }
+        floor.fillStyle(0xffe27a, 0.16 * fade * breathe).fillEllipse(z.x, z.y, 56, 18);
+        if (Math.random() < 0.25) {
+          // golden motes drift up past the cross
+          const mx = z.x + (Math.random() - 0.5) * 40;
+          const my = z.y - 10 - Math.random() * 50;
+          sky.fillStyle(0xfff3b0, 0.85 * fade).fillRect(mx, my, 1, 1);
+        }
         floor.fillStyle(0x5aff8a, 0.1 * fade).fillCircle(z.x, z.y, z.radius);
         floor.lineStyle(2, 0x5aff8a, 0.7 * fade).strokeCircle(z.x, z.y, z.radius);
         floor.lineStyle(2, 0xb8ffc8, (1 - pulse) * fade).strokeCircle(z.x, z.y, z.radius * pulse);
