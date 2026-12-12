@@ -769,6 +769,40 @@ export class WorldView {
 		const turn = (a: number, b: number, k: number) => a + (((b - a + math.pi) % (2 * math.pi)) - math.pi) * k;
 		const poses: SwordPose[] = [];
 		const sk = v.skillAnim;
+		if (sk && rig.hands.size() === 1) {
+			// Flowing Blade: TIDE ROLL is one long sweeping cut through the aim; DAWN DANCE spins the
+			// blade once all the way round him with the fire.
+			const st = sk.t;
+			const idle = rig.idle[0];
+			let angle = idle;
+			let ext = 0;
+			if (sk.slot === 1) {
+				const from = aim - way * math.rad(120);
+				const to = aim + way * math.rad(90);
+				if (st < 0.08) angle = turn(idle, from, ease(st / 0.08));
+				else if (st < 0.26) {
+					const k = 1 - (1 - (st - 0.08) / 0.18) ** 3;
+					angle = from + (to - from) * k;
+					ext = 4 * k;
+				} else if (st < 0.42) {
+					angle = to;
+					ext = 4;
+				} else {
+					const k = ease(math.min(1, (st - 0.42) / 0.23));
+					angle = turn(to, idle, k);
+					ext = 4 * (1 - k);
+				}
+			} else {
+				const start = aim - 1.2;
+				if (st < 0.06) angle = turn(idle, start, st / 0.06);
+				else if (st < 0.55) {
+					angle = start + 2 * math.pi * (1 - (1 - (st - 0.06) / 0.49) ** 3) * way;
+					ext = 2;
+				} else angle = turn(start, idle, ease(math.min(1, (st - 0.55) / 0.2)));
+			}
+			setSwords(v.parts, [{ angle, dx: math.cos(angle) * ext, dy: math.sin(angle) * ext * 0.6 }]);
+			return;
+		}
 		if (sk) {
 			// Skills: DEMON CUT trails both blades behind through the dash, then one full spinning cut
 			// where he lands; CYCLONE SLASH whirls them round him, then flings them wide.
@@ -874,7 +908,7 @@ export class WorldView {
 		// Pixel katanas (Three-Blade Ronin, Flowing Blade): the hand swords slash.
 		if (v.skillAnim) {
 			v.skillAnim.t += dt;
-			if (v.skillAnim.t > (v.skillAnim.slot === 1 ? 0.65 : 1.55)) v.skillAnim = undefined;
+			if (v.skillAnim.t > (v.skillAnim.slot === 1 ? 0.65 : v.parts.swords?.hands.size() === 1 ? 0.75 : 1.55)) v.skillAnim = undefined;
 		}
 		if (v.parts.swords) this.slashSwords(v);
 		const k = 1.5; // HERO_SCALE: world px per picture px

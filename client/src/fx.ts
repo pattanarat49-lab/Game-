@@ -69,6 +69,10 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
       sky.fillStyle(color, alpha).fillPoints(pts, true);
     };
     switch (look) {
+      case "tideroll":
+        // Flowing Blade's water is drawn by the scene (drawFlowFx); only a faint wet sheen here.
+        lane(w * 0.8, c, 0.08 * t);
+        break;
       case "dash": {
         // A speed streak with afterimage lines along the dash.
         lane(w, c, 0.25 * t);
@@ -168,6 +172,10 @@ export function drawFxZone(floor: G, sky: G, z: any, now: number): boolean {
     const r = z.radius;
     const grow = 1 - t;
     switch (look) {
+      case "sunflame":
+        // Flowing Blade's fire is drawn by the scene (drawFlowFx); only the scorched glow on the floor here.
+        floor.fillStyle(c, 0.1 * t).fillCircle(z.x, z.y, r);
+        break;
       case "vortex":
       case "psychic":
         // 100%: the user's explosion frames do the show (GameScene); just a faint purple floor here.

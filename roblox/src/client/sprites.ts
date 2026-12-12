@@ -132,6 +132,7 @@ const SWORDS: Record<string, SwordRig> = {
 			collar: Color3.fromRGB(214, 164, 52),
 			sharp: true,
 		},
+		skillMoves: true,
 	},
 };
 export function swordRig(hero: string): SwordRig | undefined {

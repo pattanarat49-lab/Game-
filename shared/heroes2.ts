@@ -362,10 +362,10 @@ const ROSTER = {
     odm, { skill2: ODM }),
   tanjiro: hero("fighter", "Flowing Blade", "Demon slayer", 105, blade(28, 0.45), "Katana cuts.",
     ["TIDE ROLL", 6, "a rolling wave of a cut down the lane.", [
-      { do: "lane", len: 160, width: 36, look: "wave", color: "3aa8ff", dmg: 55 },
+      { do: "lane", len: 160, width: 36, look: "tideroll", color: "3aa8ff", dmg: 55 },
     ]],
     ["DAWN DANCE", 11, "a burst of sun flames, then every hit is 35% harder for 5s.", [
-      { do: "ring", radius: 50, look: "burst", color: "ff7020", dmg: 30 },
+      { do: "ring", radius: 50, look: "sunflame", color: "ff7020", dmg: 30 },
       { do: "buff", dur: 5, dmg: 1.35, color: "ff7020" },
     ]]),
   inosuke: hero("assassin", "Boar Mask", "Wild boy", 95, blade(24, 0.4), "Jagged twin-blade cuts.",

@@ -198,6 +198,31 @@ const DEMON_LEN = 150; // DEMON CUT's dash (heroes2.ts)
 const DEMON_LIFE = 0.95;
 const CYCLONE_LIFE = 1.8;
 
+/** Flowing Blade's skill effects (user request 2026-12-12): TIDE ROLL flowing water, DAWN DANCE a spinning cut of fire. */
+interface FlowFx {
+  kind: "tide" | "dawn";
+  x: number;
+  y: number;
+  aim: number;
+  age: number;
+  follow?: PlayerView;
+  beats: number;
+}
+const TIDE_LEN = 160; // TIDE ROLL's lane (heroes2.ts)
+const TIDE_W = 36;
+const TIDE_LIFE = 1.2;
+const DAWN_R = 50; // DAWN DANCE's ring (heroes2.ts)
+const DAWN_LIFE = 5; // its boost lasts 5s
+const WATER_DEEP = 0x0a4fc0;
+const WATER = 0x2a8cff;
+const WATER_LIGHT = 0x8fd6ff;
+const FOAM = 0xeefaff;
+const FIRE_DEEP = 0xb01808;
+const FIRE = 0xff5a10;
+const FIRE_MID = 0xffa024;
+const FIRE_LIGHT = 0xffe070;
+const FIRE_CORE = 0xfff8d8;
+
 /** Ancient Warlord's SPIRIT ARMOR (user request 2026-12-12): a see-through purple flaming spirit
  *  warrior behind him (art/props/spiritaura.png, from the user's picture) and a purple-flame arm swing. */
 interface SpiritFx {
@@ -473,6 +498,7 @@ export class GameScene extends Phaser.Scene {
   private fx!: Phaser.GameObjects.Graphics;
   private craters: Crater[] = [];
   private roninFx: RoninFx[] = [];
+  private flowFx: FlowFx[] = [];
   private spiritFx: SpiritFx[] = [];
   private meteorFx: MeteorFx[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
@@ -1966,6 +1992,7 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (view) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
     if (view?.heroId === "madara" && skill === heroOf("madara").skill2) this.addSpiritFx(x, y, aim, view);
+    if (view?.heroId === "tanjiro") this.addFlowFx(skill === heroOf("tanjiro").skill2 ? "dawn" : "tide", x, y, aim, view);
     if (view?.heroId === "zoro") this.addRoninFx(skill === heroOf("zoro").skill2 ? "cyclone" : "demon", x, y, aim, view);
     switch (skill.kind) {
       case "combo": {
@@ -2319,6 +2346,7 @@ export class GameScene extends Phaser.Scene {
     this.drawStuns(g);
     this.drawCraterAir(g);
     this.drawRoninFx(g, dt);
+    this.drawFlowFx(g, dt);
     this.drawSpiritFx(g, dt);
     this.drawMeteorAir(g, dt);
     for (const e of this.effects) {
@@ -4381,6 +4409,238 @@ export class GameScene extends Phaser.Scene {
         g.strokeEllipse(cx, cy + 5, 120 + 160 * easeOut(k), (120 + 160 * easeOut(k)) * RONIN_FLAT);
         g.lineStyle(2, RONIN_CORE, 0.8 * fade);
         g.strokeEllipse(cx, cy + 5, 80 + 110 * easeOut(k), (80 + 110 * easeOut(k)) * RONIN_FLAT);
+      }
+    }
+  }
+
+  /** Flowing Blade casts a skill: TIDE ROLL (Q) or DAWN DANCE (E). */
+  private addFlowFx(kind: "tide" | "dawn", x: number, y: number, aim: number, view?: PlayerView) {
+    if (kind === "dawn") for (const f of this.flowFx) if (f.kind === "dawn" && f.follow === view) f.age = DAWN_LIFE; // a recast replaces the old flames
+    this.flowFx.push({ kind, x, y, aim, age: 0, follow: view, beats: 0 });
+    if (this.flowFx.length > 8) this.flowFx.shift();
+    this.cameras.main.shake(kind === "dawn" ? 180 : 120, kind === "dawn" ? 0.01 : 0.006);
+  }
+
+  /** A tongue of fire standing on (x, y): round at the bottom, licking up to a point that sways. Layered deep red to white-hot. */
+  private flame(g: Phaser.GameObjects.Graphics, x: number, y: number, h: number, w: number, sway: number, alpha: number) {
+    if (alpha <= 0.02 || h < 1) return;
+    const layers: [number, number, number][] = [
+      [FIRE_DEEP, 1, 0.55],
+      [FIRE, 0.78, 0.8],
+      [FIRE_MID, 0.56, 0.9],
+      [FIRE_LIGHT, 0.34, 0.95],
+    ];
+    for (const [color, s, a] of layers) {
+      const hh = h * s;
+      const ww = w * (0.35 + 0.65 * s);
+      const pts: { x: number; y: number }[] = [];
+      const n = 5;
+      for (let i = 0; i <= n; i++) {
+        const k = i / n;
+        pts.push({ x: x - ww * Math.pow(1 - k, 0.7) + sway * k * k, y: y - hh * k });
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        const k = i / n;
+        pts.push({ x: x + ww * Math.pow(1 - k, 0.7) + sway * k * k, y: y - hh * k });
+      }
+      for (let i = 1; i < 4; i++) {
+        const b = (i / 4) * Math.PI;
+        pts.push({ x: x + Math.cos(b) * ww, y: y + Math.sin(b) * ww * 0.55 });
+      }
+      g.fillStyle(color, alpha * a).fillPoints(pts, true);
+    }
+  }
+
+  /** A band of water along the lane from (x0, y0) at `aim`, `d` long, weaving side to side. Drawn as short thick strokes. */
+  private waterBand(g: Phaser.GameObjects.Graphics, x0: number, y0: number, aim: number, d: number, phase: number, amp: number, width: number, color: number, alpha: number, segs = 14, freq = 0.055) {
+    if (alpha <= 0.02 || d < 2) return;
+    const cos = Math.cos(aim);
+    const sin = Math.sin(aim);
+    let px = 0;
+    let py = 0;
+    for (let i = 0; i <= segs; i++) {
+      const k = i / segs;
+      const u = d * k;
+      const env = Math.sin(Math.PI * Math.min(1, k * 1.15)) ** 0.6; // thin at both ends
+      const off = Math.sin(u * freq + phase) * amp * (0.4 + 0.6 * env);
+      const x = x0 + cos * u - sin * off;
+      const y = y0 + sin * u + cos * off;
+      if (i > 0) g.lineStyle(Math.max(0.6, width * env), color, alpha).lineBetween(px, py, x, y);
+      px = x;
+      py = y;
+    }
+  }
+
+  /** Flowing Blade's skill effects, over the heroes. */
+  private drawFlowFx(g: Phaser.GameObjects.Graphics, dt: number) {
+    this.flowFx = this.flowFx.filter((f) => (f.age += dt) < (f.kind === "tide" ? TIDE_LIFE : DAWN_LIFE));
+    const cam = this.cameras.main;
+    const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
+    const wave = (i: number) => Math.sin(i * 12.9898 + 4.1) * 0.5 + 0.5; // a fixed 0..1 per index
+    for (const f of this.flowFx) {
+      const t = f.age;
+      const body = f.follow?.body.active ? f.follow.body : undefined;
+      if (f.kind === "tide") {
+        // TIDE ROLL: ribbons of water pour out of the cut and roll down the lane, a curling crest at the front
+        // throwing spray, then the water settles into ripples and sparkles and drains away.
+        const cos = Math.cos(f.aim);
+        const sin = Math.sin(f.aim);
+        const d = TIDE_LEN * easeOut(t / 0.38);
+        const fade = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / (TIDE_LIFE - 0.55));
+        const sx = f.x + cos * 6;
+        const sy = f.y + sin * 6;
+        const flow = t * 9;
+        // the body of water, deep blue underneath
+        this.waterBand(g, sx, sy, f.aim, d, flow, 6, TIDE_W * 0.7, WATER_DEEP, 0.32 * fade, 10);
+        // three ribbons of water weaving round each other, each its own swing and speed (so it flows, not a neat braid)
+        const RIBBONS: [number, number, number, number][] = [
+          [13, 0.048, 1.0, 8],
+          [8, 0.07, 1.35, 6],
+          [15, 0.038, 0.8, 7],
+        ];
+        for (let j = 0; j < 3; j++) {
+          const [amp, freq, speed, wide] = RIBBONS[j];
+          const ph = flow * speed + (j * Math.PI * 2) / 3;
+          this.waterBand(g, sx, sy, f.aim, d, ph, amp, wide, WATER, 0.7 * fade, 16, freq);
+          this.waterBand(g, sx, sy, f.aim, d, ph, amp, wide * 0.42, WATER_LIGHT, 0.85 * fade, 16, freq);
+          if (j !== 1) this.waterBand(g, sx, sy, f.aim, d * 0.95, ph + 0.12, amp, 1, FOAM, 0.75 * fade, 16, freq);
+        }
+        // mist and droplets lifting off the water along the lane
+        for (let i = 0; i < 14; i++) {
+          const mt = (t * 1.6 + wave(i + 60)) % 1;
+          const u = d * wave(i + 70);
+          const off = (wave(i + 80) - 0.5) * TIDE_W;
+          g.fillStyle(i % 2 ? WATER_LIGHT : FOAM, 0.7 * fade * (1 - mt)).fillCircle(sx + cos * u - sin * off, sy + sin * u + cos * off - 14 * mt, 1.3 * (1 - mt) + 0.4);
+        }
+        // the crest: a curl of water turning over at the front of the wave
+        const hx = sx + cos * d;
+        const hy = sy + sin * d;
+        if (t < 0.6) {
+          const k = Math.min(1, t / 0.6);
+          const cf = 1 - k * k;
+          const spin = f.aim - Math.PI / 2 + t * 16;
+          this.crescent(g, hx, hy, 19, spin, 3.6, 10, WATER, 0.65 * cf);
+          this.crescent(g, hx, hy, 17, spin + 0.4, 3.0, 5, WATER_LIGHT, 0.9 * cf);
+          this.crescent(g, hx, hy, 16, spin + 0.9, 2.0, 1.8, FOAM, cf);
+          // spray thrown off the crest
+          for (let i = 0; i < 12; i++) {
+            const st = (t * 2.2 + wave(i)) % 1;
+            const side = i % 2 ? 1 : -1;
+            const out = 6 + 26 * st;
+            const ax = hx - cos * out * 0.4 - sin * side * out;
+            const ay = hy - sin * out * 0.4 + cos * side * out * 0.7 - 18 * Math.sin(Math.PI * st);
+            g.fillStyle(i % 3 ? WATER_LIGHT : FOAM, 0.9 * cf * (1 - st)).fillCircle(ax, ay, 1.6 - st);
+          }
+        }
+        // a splash where the cut starts
+        if (t < 0.4) {
+          const k = t / 0.4;
+          g.lineStyle(2.5 * (1 - k) + 0.5, WATER_LIGHT, 0.8 * (1 - k)).strokeEllipse(sx, sy + 5, 20 + 40 * k, (20 + 40 * k) * RONIN_FLAT);
+        }
+        // ripples spreading on the water once the wave has passed
+        for (let i = 0; i < 5; i++) {
+          const u = TIDE_LEN * (0.15 + 0.18 * i);
+          const rt = t - 0.38 * (u / TIDE_LEN) - 0.08;
+          if (rt < 0 || u > d) continue;
+          const k = Math.min(1, rt / 0.7);
+          const rx = sx + cos * u;
+          const ry = sy + sin * u + 4;
+          g.lineStyle(1.5, WATER_LIGHT, 0.6 * (1 - k) * fade).strokeEllipse(rx, ry, 10 + 28 * k, (10 + 28 * k) * 0.45);
+        }
+        // sparkles glinting on the water
+        for (let i = 0; i < 10; i++) {
+          const u = d * wave(i + 7);
+          const off = (wave(i + 19) - 0.5) * TIDE_W * 0.8;
+          const tw = Math.sin(t * 18 + i * 2.1);
+          if (tw < 0.2) continue;
+          const px = sx + cos * u - sin * off;
+          const py = sy + sin * u + cos * off;
+          g.fillStyle(FOAM, tw * fade).fillRect(px - 1.5, py - 0.4, 3, 0.8).fillRect(px - 0.4, py - 1.5, 0.8, 3);
+        }
+        continue;
+      }
+      // DAWN DANCE: a full spinning cut of sun fire round him, a ring of flames left burning where the blade went,
+      // embers rising, then small flames keep licking round him while the 35% boost lasts.
+      const cx = body ? body.x : f.x;
+      const cy = body ? body.y - 5 : f.y;
+      if (f.beats < 1) {
+        f.beats = 1;
+        cam.flash(90, 255, 170, 80);
+      }
+      // the spinning fire blades (two, chasing each other once round)
+      if (t < 0.55) {
+        const k = t / 0.55;
+        const sweep = 2.6 * easeOut(t / 0.18);
+        const fade = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.15;
+        for (let j = 0; j < 2; j++) {
+          const a = f.aim - 1.2 + 2 * Math.PI * easeOut(k) + j * Math.PI;
+          this.crescent(g, cx, cy, DAWN_R * 0.95, a, sweep, 16, FIRE_DEEP, 0.4 * fade);
+          this.crescent(g, cx, cy, DAWN_R * 0.9, a + 0.15, sweep * 0.9, 10, FIRE, 0.75 * fade);
+          this.crescent(g, cx, cy, DAWN_R * 0.86, a + 0.35, sweep * 0.75, 5.5, FIRE_MID, 0.9 * fade);
+          this.crescent(g, cx, cy, DAWN_R * 0.84, a + 0.55, sweep * 0.6, 2.4, FIRE_CORE, fade);
+          // flames licking off the blade's back edge
+          for (let i = 0; i < 4; i++) {
+            const b = a + sweep * (0.15 + 0.2 * i);
+            const r = DAWN_R * 0.9;
+            const fx = cx + Math.cos(b) * r;
+            const fy = cy + Math.sin(b) * r * RONIN_FLAT;
+            this.flame(g, fx, fy, (9 + 6 * wave(i + j * 5)) * fade, 3.2, Math.sin(t * 30 + i) * 2, 0.85 * fade);
+          }
+        }
+      }
+      // the flash and heat ring of the cut
+      if (t < 0.45) {
+        const k = t / 0.45;
+        g.fillStyle(FIRE_LIGHT, 0.35 * (1 - k)).fillEllipse(cx, cy + 4, 46 * (1 - k * 0.5), 46 * (1 - k * 0.5) * RONIN_FLAT);
+        g.lineStyle(4 * (1 - k) + 1, FIRE_MID, 0.85 * (1 - k)).strokeEllipse(cx, cy + 5, 60 + 80 * easeOut(k), (60 + 80 * easeOut(k)) * RONIN_FLAT);
+      }
+      // the ring of fire left burning on the ground where the blade went
+      if (t > 0.12 && t < 1.7) {
+        const rt = t - 0.12;
+        const life = Math.min(1, rt / 0.2) * (t < 1.2 ? 1 : 1 - (t - 1.2) / 0.5);
+        g.fillStyle(FIRE, 0.12 * life).fillEllipse(cx, cy + 5, DAWN_R * 2, DAWN_R * 2 * RONIN_FLAT);
+        // the burning band on the ground: a wide red glow, an orange bed of embers, a hot yellow line
+        g.lineStyle(9, FIRE_DEEP, 0.35 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
+        g.lineStyle(5, FIRE, 0.6 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
+        g.lineStyle(1.6, FIRE_LIGHT, 0.8 * life).strokeEllipse(cx, cy + 5, DAWN_R * 1.8, DAWN_R * 1.8 * RONIN_FLAT);
+        const n = 22;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + 0.2;
+          const fx = cx + Math.cos(a) * DAWN_R * 0.9;
+          const fy = cy + 5 + Math.sin(a) * DAWN_R * 0.9 * RONIN_FLAT;
+          const flick = 0.75 + 0.25 * Math.sin(t * 22 + i * 1.7) + 0.12 * Math.sin(t * 37 + i * 3.1);
+          const h = (13 + 11 * wave(i)) * flick * life;
+          this.flame(g, fx, fy, h, 4.2, Math.sin(t * 9 + i * 1.3) * 3.5, life);
+        }
+      }
+      // embers rising off the fire
+      const emberLife = t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / 0.6);
+      if (emberLife > 0) {
+        for (let i = 0; i < 18; i++) {
+          const et = (t * 0.9 + wave(i + 3)) % 1;
+          const a = wave(i + 11) * Math.PI * 2;
+          const r = DAWN_R * (0.6 + 0.4 * wave(i + 23));
+          const ex = cx + Math.cos(a) * r + Math.sin(t * 5 + i) * 4;
+          const ey = cy + 5 + Math.sin(a) * r * RONIN_FLAT - 46 * et;
+          g.fillStyle(et < 0.4 ? FIRE_LIGHT : et < 0.7 ? FIRE_MID : FIRE, emberLife * (1 - et)).fillRect(ex - 0.8, ey - 0.8, 1.6, 1.6);
+        }
+      }
+      // while the boost lasts: small flames lick up round his feet and sparks drift off him
+      if (t > 1.2 && body) {
+        const life = Math.min(1, (t - 1.2) / 0.3) * Math.min(1, (DAWN_LIFE - t) / 0.4);
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + t * 1.5;
+          const fx = body.x + Math.cos(a) * 10;
+          const fy = body.y + 1 + Math.sin(a) * 4;
+          const flick = 0.7 + 0.3 * Math.sin(t * 20 + i * 2.3);
+          this.flame(g, fx, fy, 8 * flick, 2.4, Math.sin(t * 8 + i) * 2, 0.75 * life);
+        }
+        for (let i = 0; i < 6; i++) {
+          const et = (t * 1.3 + wave(i + 40)) % 1;
+          const ex = body.x + (wave(i + 50) - 0.5) * 18 + Math.sin(t * 6 + i) * 3;
+          const ey = body.y - 4 - 30 * et;
+          g.fillStyle(et < 0.5 ? FIRE_LIGHT : FIRE, 0.9 * life * (1 - et)).fillRect(ex - 0.7, ey - 0.7, 1.4, 1.4);
+        }
       }
     }
   }
