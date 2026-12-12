@@ -38,7 +38,10 @@ for (const pad of m.pads!) {
   p.warp = (p.warp + 1) % 256;
   p.dead = false;
   p.stun = 0;
-  if (pad.kind === "heal") p.hp = p.maxHp * 0.3;
+  if (pad.kind === "heal") {
+    p.hp = p.maxHp * 0.3;
+    p.shield = 5; // keep the bot's shots out of the heal reading
+  }
   const hp0 = p.hp;
   sim.setInput("p1", pad.kind === "heal" ? idle : { ...idle, right: true });
   let flew = false;
@@ -57,7 +60,8 @@ for (const pad of m.pads!) {
     check(flew && d < 12 && inBush(m, p.x, p.y), `jump pad at ${pad.x.toFixed(0)},${pad.y.toFixed(0)}: landed ${d.toFixed(1)} px from target, in grass`);
   } else {
     if (process.env.DEBUG) console.log(p.x, p.y, p.dead, p.hp);
-    check(p.hp > hp0 + p.maxHp * 0.05, `heal pad at ${pad.x.toFixed(0)},${pad.y.toFixed(0)}: hp ${hp0.toFixed(0)} -> ${p.hp.toFixed(0)} / ${p.maxHp}`);
+    check(p.hp > hp0 + p.maxHp * 0.03, // 2s on the pad: 0.2 x 0.4 x HEAL_SCALE 0.3 x 2 = 4.8%
+      `heal pad at ${pad.x.toFixed(0)},${pad.y.toFixed(0)}: hp ${hp0.toFixed(0)} -> ${p.hp.toFixed(0)} / ${p.maxHp}`);
   }
 }
 console.log(fails ? `${fails} FAILED` : "all ok");

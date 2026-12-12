@@ -1,4 +1,4 @@
-import { DAMAGE_BALANCE, ENEMIES, FxStep, HERO_DAMAGE_SCALE, HERO_HIT_SCALE, HEROES, HERO_CLASSES, HeroDef, HeroId, SkillDef, heroClass, heroRatings } from "../../shared/game";
+import { DAMAGE_BALANCE, ENEMIES, FxStep, HERO_DAMAGE_SCALE, HERO_HIT_SCALE, HEAL_SCALE, HEROES, HERO_CLASSES, HeroDef, HeroId, SkillDef, heroClass, heroRatings } from "../../shared/game";
 import { heroPortrait } from "./heroArt";
 
 // A details popup for one hero: what its basic attack and both skills do (user request 2026-10-06).
@@ -37,12 +37,12 @@ const num = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(M
 
 /**
  * The real numbers behind a skill, as they hit in game: damage after the hero's balance and HERO_DAMAGE_SCALE,
- * % heals after HERO_HIT_SCALE (the same in every mode).
+ * % heals after HERO_HIT_SCALE and HEAL_SCALE (the same in every mode).
  */
 function skillNumbers(id: string, hero: HeroDef, sk: SkillDef): string {
   const bal = DAMAGE_BALANCE[id as HeroId] ?? 1;
   const D = (v: number) => num(v * bal * HERO_DAMAGE_SCALE);
-  const H = (share: number) => `${num(share * 100 * HERO_HIT_SCALE)}%`;
+  const H = (share: number) => `${num(share * 100 * HERO_HIT_SCALE * HEAL_SCALE)}%`;
   const s = (v: number | undefined, d: number) => `${num(v ?? d)}s`;
   const dmg = `Damage ${D(sk.damage)}`;
   const n = sk.count;
