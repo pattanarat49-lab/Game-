@@ -173,6 +173,31 @@ const CRATER_LIFE = 5; // seconds the crater stays, fading over the last 1.5s
 const CRATER_FLAT = 0.82; // the pit is a little flatter than round (seen from above, slightly tilted)
 const CRATER_GRAVITY = 520;
 
+/** Three-Blade Ronin's skill slashes (user request 2026-12-12): DEMON CUT and CYCLONE SLASH. */
+interface RoninFx {
+  kind: "demon" | "cyclone";
+  /** Where the skill was cast (for DEMON CUT: the dash's start or end, settled from how the hero moves). */
+  x: number;
+  y: number;
+  aim: number;
+  age: number;
+  follow?: PlayerView;
+  /** DEMON CUT's lane once settled. */
+  sx?: number;
+  sy?: number;
+  ex?: number;
+  ey?: number;
+  /** Which timed beats (landing cut, pulses, burst) have shaken the camera already. */
+  beats: number;
+}
+const RONIN_GREEN = 0x30d060;
+const RONIN_LIGHT = 0xb8ffd0;
+const RONIN_CORE = 0xf4fff6;
+const RONIN_FLAT = 0.72; // ground circles seen from above
+const DEMON_LEN = 150; // DEMON CUT's dash (heroes2.ts)
+const DEMON_LIFE = 0.95;
+const CYCLONE_LIFE = 1.8;
+
 /** Effects fired out from the hero: drawn only up to the first wall (user request 2026-10-11). */
 const WALL_CUT_FX = new Set<Effect["kind"]>(["jab", "line", "gatling", "bluelaser", "purple", "kick", "tkick"]);
 
@@ -410,6 +435,7 @@ export class GameScene extends Phaser.Scene {
   private effects: Effect[] = [];
   private fx!: Phaser.GameObjects.Graphics;
   private craters: Crater[] = [];
+  private roninFx: RoninFx[] = [];
   private aimGuide!: Phaser.GameObjects.Graphics;
   /** ALIEN TRANSFORM's pick wheel: one icon and name per alien. */
   private formIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
@@ -1900,6 +1926,7 @@ export class GameScene extends Phaser.Scene {
   private playSkillEffect(skill: SkillDef, x: number, y: number, aim: number, view?: PlayerView) {
     const cam = this.cameras.main;
     if (view) playHeroCastFx(this, view.heroId, skill === heroOf(view.heroId).skill2 ? 2 : 1, x, y, aim);
+    if (view?.heroId === "zoro") this.addRoninFx(skill === heroOf("zoro").skill2 ? "cyclone" : "demon", x, y, aim, view);
     switch (skill.kind) {
       case "combo": {
         this.sparks.explode(10, x, y);
@@ -2251,6 +2278,7 @@ export class GameScene extends Phaser.Scene {
     this.effects = this.effects.filter((e) => (e.age += dt) < e.life);
     this.drawStuns(g);
     this.drawCraterAir(g);
+    this.drawRoninFx(g, dt);
     for (const e of this.effects) {
       const t = e.age / e.life;
       if (e.follow?.body.active) {
@@ -4112,6 +4140,207 @@ export class GameScene extends Phaser.Scene {
       return true;
     }
     return false;
+  }
+
+  /** Three-Blade Ronin casts a skill: DEMON CUT (Q) or CYCLONE SLASH (E). */
+  private addRoninFx(kind: "demon" | "cyclone", x: number, y: number, aim: number, view?: PlayerView) {
+    this.roninFx.push({ kind, x, y, aim, age: 0, follow: view, beats: 0 });
+    if (this.roninFx.length > 6) this.roninFx.shift();
+    const cam = this.cameras.main;
+    cam.shake(kind === "demon" ? 160 : 120, kind === "demon" ? 0.01 : 0.006);
+  }
+
+  /** A curved blade of light: thick in the middle, sharp at both ends (ground arc, flattened). */
+  private crescent(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, a0: number, sweep: number, thick: number, color: number, alpha: number) {
+    if (alpha <= 0.01 || Math.abs(sweep) < 0.05) return;
+    const n = 12;
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (sweep * i) / n;
+      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * RONIN_FLAT });
+    }
+    for (let i = n; i >= 0; i--) {
+      const k = i / n;
+      const a = a0 + sweep * k;
+      const rr = r - thick * Math.sin(Math.PI * k);
+      pts.push({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * RONIN_FLAT });
+    }
+    g.fillStyle(color, alpha).fillPoints(pts, true);
+  }
+
+  /** A straight slash: a thin sliver from (x0, y0) to (x1, y1), widest a third of the way. */
+  private sliver(g: Phaser.GameObjects.Graphics, x0: number, y0: number, x1: number, y1: number, w: number, color: number, alpha: number) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (alpha <= 0.01 || len < 1) return;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const n = 8;
+    const pts: { x: number; y: number }[] = [];
+    for (let side = 1; side >= -1; side -= 2) {
+      for (let j = 0; j <= n; j++) {
+        const i = side > 0 ? j : n - j;
+        const k = i / n;
+        const half = w * Math.pow(Math.sin(Math.PI * Math.pow(k, 0.7)), 0.8) * side;
+        pts.push({ x: x0 + dx * k + nx * half, y: y0 + dy * k + ny * half });
+      }
+    }
+    g.fillStyle(color, alpha).fillPoints(pts, true);
+  }
+
+  /** Three-Blade Ronin's skill slashes, over the heroes. */
+  private drawRoninFx(g: Phaser.GameObjects.Graphics, dt: number) {
+    this.roninFx = this.roninFx.filter((f) => (f.age += dt) < (f.kind === "demon" ? DEMON_LIFE : CYCLONE_LIFE));
+    const cam = this.cameras.main;
+    const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
+    for (const f of this.roninFx) {
+      const t = f.age;
+      const body = f.follow?.body.active ? f.follow.body : undefined;
+      if (f.kind === "demon") {
+        // The dash is instant: settle the lane from where the hero is drawn (cast at the start, or already at the end).
+        if (f.ex === undefined || t < 0.15) {
+          const bx = body ? body.x : f.x;
+          const by = body ? body.y - 5 : f.y;
+          const ahead = (bx - f.x) * Math.cos(f.aim) + (by - f.y) * Math.sin(f.aim);
+          if (ahead > 40) [f.sx, f.sy, f.ex, f.ey] = [f.x, f.y, bx, by];
+          else [f.sx, f.sy, f.ex, f.ey] = [f.x - Math.cos(f.aim) * DEMON_LEN, f.y - Math.sin(f.aim) * DEMON_LEN, f.x, f.y];
+        }
+        const sx = f.sx!;
+        const sy = f.sy!;
+        const ex = f.ex!;
+        const ey = f.ey!;
+        const nx = -Math.sin(f.aim);
+        const ny = Math.cos(f.aim);
+        // Three cuts tear down the lane (one per sword), then fade.
+        const reveal = easeOut(t / 0.1);
+        const fade = t < 0.22 ? 1 : Math.max(0, 1 - (t - 0.22) / 0.35);
+        if (fade > 0) {
+          const hx = sx + (ex - sx) * reveal;
+          const hy = sy + (ey - sy) * reveal;
+          this.sliver(g, sx, sy, hx, hy, 16, RONIN_GREEN, 0.14 * fade); // the wind of the dash
+          for (let i = -1; i <= 1; i++) {
+            const o = i * 8;
+            const tx = hx + nx * o * 0.4;
+            const ty = hy + ny * o * 0.4;
+            this.sliver(g, sx + nx * o, sy + ny * o, tx, ty, 5, RONIN_GREEN, 0.45 * fade);
+            this.sliver(g, sx + nx * o, sy + ny * o, tx, ty, 2.2, RONIN_LIGHT, 0.8 * fade);
+            this.sliver(g, sx + nx * o, sy + ny * o, tx, ty, 0.9, RONIN_CORE, fade);
+          }
+          // glittering cut air left behind
+          for (let i = 0; i < 10; i++) {
+            const k = (i + 0.5) / 10;
+            if (k > reveal) break;
+            const wob = Math.sin(i * 2.3 + t * 20) * 9;
+            g.fillStyle(RONIN_CORE, 0.8 * fade).fillRect(sx + (ex - sx) * k + nx * wob - 1, sy + (ey - sy) * k + ny * wob - 1, 2, 2);
+          }
+        }
+        // Where he lands: a three-sword cross cut, a shock ring and sparks.
+        const lt = t - 0.25;
+        if (lt >= 0) {
+          if (f.beats < 1) {
+            f.beats = 1;
+            cam.shake(260, 0.016);
+            cam.flash(90, 190, 255, 210);
+          }
+          const cx = body ? body.x : ex;
+          const cy = body ? body.y - 5 : ey;
+          const offs = [0, 2.1, -2.1];
+          for (let j = 0; j < 3; j++) {
+            const jt = lt - j * 0.05;
+            if (jt < 0 || jt > 0.38) continue;
+            const k = jt / 0.38;
+            const base = f.aim + offs[j] - 1.7;
+            const sweep = 3.4 * easeOut(jt / 0.14);
+            const r = 36 + 12 * k;
+            this.crescent(g, cx, cy, r + 3, base, sweep, 11, RONIN_GREEN, 0.4 * (1 - k));
+            this.crescent(g, cx, cy, r, base, sweep, 6, RONIN_LIGHT, 0.85 * (1 - k));
+            this.crescent(g, cx, cy, r - 1, base + sweep * 0.15, sweep * 0.8, 2.5, RONIN_CORE, 1 - k);
+          }
+          if (lt < 0.45) {
+            const k = lt / 0.45;
+            g.lineStyle(4 * (1 - k) + 1, RONIN_LIGHT, 0.85 * (1 - k));
+            g.strokeEllipse(cx, cy + 5, 70 + 90 * k, (70 + 90 * k) * RONIN_FLAT);
+            for (let i = 0; i < 14; i++) {
+              const a = (i / 14) * Math.PI * 2 + i * 0.37;
+              const d0 = 20 + 60 * easeOut(k);
+              const d1 = d0 + 10 * (1 - k) + 4;
+              g.lineStyle(2, RONIN_CORE, 0.9 * (1 - k));
+              g.lineBetween(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0 * RONIN_FLAT, cx + Math.cos(a) * d1, cy + Math.sin(a) * d1 * RONIN_FLAT);
+            }
+          }
+        }
+        continue;
+      }
+      // CYCLONE SLASH: a tornado of blades round him that drags foes in, then everything flies out.
+      const cx = body ? body.x : f.x;
+      const cy = body ? body.y - 5 : f.y;
+      if (t < 1.2) {
+        const grow = easeOut(t / 0.2);
+        const end = t > 1.05 ? 1 - (t - 1.05) / 0.15 : 1;
+        // the swirling floor
+        g.fillStyle(RONIN_GREEN, 0.13 * grow).fillEllipse(cx, cy + 6, 128 * grow, 128 * grow * RONIN_FLAT);
+        g.lineStyle(2, RONIN_LIGHT, 0.35 * grow * end).strokeEllipse(cx, cy + 6, 124 * grow, 124 * grow * RONIN_FLAT);
+        // wind pulled inward in spirals
+        for (let i = 0; i < 14; i++) {
+          const ph = (t * 1.9 + i / 14) % 1;
+          const r = 72 - 58 * ph;
+          const a = (i / 14) * Math.PI * 2 + t * 7 + ph * 2.4;
+          const a2 = a - 0.45;
+          const r2 = r + 9;
+          g.lineStyle(1.5, RONIN_LIGHT, 0.55 * grow * end * Math.sin(Math.PI * ph));
+          g.lineBetween(cx + Math.cos(a2) * r2, cy + Math.sin(a2) * r2 * RONIN_FLAT, cx + Math.cos(a) * r, cy + Math.sin(a) * r * RONIN_FLAT);
+        }
+        // three blades whirling (one per sword), an inner ring turning the other way
+        for (let j = 0; j < 3; j++) {
+          const a = t * 15 + (j * Math.PI * 2) / 3;
+          this.crescent(g, cx, cy, 58 * grow, a, 1.6, 12, RONIN_GREEN, 0.38 * end);
+          this.crescent(g, cx, cy, 55 * grow, a + 0.2, 1.3, 6, RONIN_LIGHT, 0.85 * end);
+          this.crescent(g, cx, cy, 54 * grow, a + 0.45, 0.9, 2.5, RONIN_CORE, end);
+          const b = -t * 11 + (j * Math.PI * 2) / 3 + 1;
+          this.crescent(g, cx, cy, 30 * grow, b, -1.3, 7, RONIN_LIGHT, 0.6 * end);
+        }
+        // a pulse each time the tornado cuts (every 0.3s)
+        const pulse = Math.floor(t / 0.3);
+        if (pulse + 1 > f.beats) {
+          f.beats = pulse + 1;
+          cam.shake(90, 0.005);
+        }
+        const pk = (t % 0.3) / 0.3;
+        g.lineStyle(3 * (1 - pk) + 0.5, RONIN_CORE, 0.6 * (1 - pk) * end);
+        g.strokeEllipse(cx, cy + 4, (78 - 40 * pk) * grow, (78 - 40 * pk) * grow * RONIN_FLAT);
+      } else {
+        // the fling: blades burst outward in every direction
+        const bt = t - 1.2;
+        if (f.beats < 100) {
+          f.beats = 100;
+          cam.shake(340, 0.022);
+          cam.flash(110, 190, 255, 210);
+        }
+        const k = Math.min(1, bt / 0.5);
+        const fade = 1 - k;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + f.aim + 0.2;
+          const d0 = 10 + 30 * easeOut(bt / 0.15);
+          const d1 = d0 + 30 + 100 * easeOut(bt / 0.2);
+          const x0 = cx + Math.cos(a) * d0;
+          const y0 = cy + Math.sin(a) * d0 * RONIN_FLAT;
+          const x1 = cx + Math.cos(a) * d1;
+          const y1 = cy + Math.sin(a) * d1 * RONIN_FLAT;
+          this.sliver(g, x0, y0, x1, y1, 6, RONIN_GREEN, 0.45 * fade);
+          this.sliver(g, x0, y0, x1, y1, 2.5, RONIN_LIGHT, 0.85 * fade);
+          this.sliver(g, x0, y0, x1, y1, 1, RONIN_CORE, fade);
+        }
+        for (let j = 0; j < 3; j++) {
+          const a = f.aim + (j * Math.PI * 2) / 3 + bt * 6;
+          this.crescent(g, cx, cy, 64 + 70 * easeOut(bt / 0.3), a, 2.0, 9, RONIN_LIGHT, 0.75 * fade);
+        }
+        g.lineStyle(5 * fade + 1, RONIN_LIGHT, 0.9 * fade);
+        g.strokeEllipse(cx, cy + 5, 120 + 160 * easeOut(k), (120 + 160 * easeOut(k)) * RONIN_FLAT);
+        g.lineStyle(2, RONIN_CORE, 0.8 * fade);
+        g.strokeEllipse(cx, cy + 5, 80 + 110 * easeOut(k), (80 + 110 * easeOut(k)) * RONIN_FLAT);
+      }
+    }
   }
 
   /** FINAL BLOW hits the ground: a big pit, cracks, rocks flying, dust rolling out. */

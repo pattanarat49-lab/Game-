@@ -211,6 +211,8 @@ interface HeroView {
 	skill2Seq: number;
 	/** Carried by the server (latch): a jump pad's flight draws as an arc when on a pad's path. */
 	latched?: boolean;
+	/** Three-Blade Ronin's swords acting out a skill: which (1 Q, 2 E) and for how long so far. */
+	skillAnim?: { slot: number; t: number };
 }
 
 interface ThingView {
@@ -528,9 +530,13 @@ export class WorldView {
 		}
 		if (seqs[1][0] !== v.skillSeq) {
 			if (heroOf(hero).skill.kind === "jab") v.swing = SWING_TIME;
+			if (v.parts.swords) v.skillAnim = { slot: 1, t: 0 };
 			this.fx.playSkill(id, "skill", castX, castY, aim);
 		}
-		if (seqs[2][0] !== v.skill2Seq) this.fx.playSkill(id, "skill2", castX, castY, aim);
+		if (seqs[2][0] !== v.skill2Seq) {
+			if (v.parts.swords) v.skillAnim = { slot: 2, t: 0 };
+			this.fx.playSkill(id, "skill2", castX, castY, aim);
+		}
 		const dashing = (flags0 & FLAG.dashing) !== 0;
 		if (dashing && !v.dashing) {
 			v.dashFrom = v.drawn;
@@ -762,6 +768,39 @@ export class WorldView {
 		const way = v.attackSeq % 2 === 0 ? 1 : -1;
 		const turn = (a: number, b: number, k: number) => a + (((b - a + math.pi) % (2 * math.pi)) - math.pi) * k;
 		const poses: SwordPose[] = [];
+		const sk = v.skillAnim;
+		if (sk) {
+			// Skills: DEMON CUT trails both blades behind through the dash, then one full spinning cut
+			// where he lands; CYCLONE SLASH whirls them round him, then flings them wide.
+			const st = sk.t;
+			for (let i = 0; i < 2; i++) {
+				const idle = rig.idle[i];
+				const side = i === 0 ? -1 : 1;
+				let angle = idle;
+				let ext = 0;
+				if (sk.slot === 1) {
+					const back = aim + math.pi + side * 0.35;
+					if (st < 0.06) angle = turn(idle, back, st / 0.06);
+					else if (st < 0.25) angle = back;
+					else if (st < 0.45) {
+						angle = back + 2 * math.pi * (1 - (1 - (st - 0.25) / 0.2) ** 3);
+						ext = 2;
+					} else angle = turn(back, idle, ease(math.min(1, (st - 0.45) / 0.2)));
+				} else {
+					const wide = aim + side * 1.0;
+					if (st < 1.2) {
+						angle = idle + st * 16 * (st < 0.15 ? st / 0.15 : 1);
+						ext = 2;
+					} else if (st < 1.35) {
+						angle = wide;
+						ext = 3;
+					} else angle = turn(wide, idle, ease(math.min(1, (st - 1.35) / 0.2)));
+				}
+				poses.push({ angle, dx: math.cos(angle) * ext, dy: math.sin(angle) * ext });
+			}
+			setSwords(v.parts, poses);
+			return;
+		}
 		for (let i = 0; i < 2; i++) {
 			const idle = rig.idle[i];
 			const sign = i === 1 ? way : -way; // the two blades cut opposite ways
@@ -832,6 +871,10 @@ export class WorldView {
 		// left and right in turn, while the other one tucks in a little (a jab-cross).
 		if (v.parts.gloves) this.punchGloves(v);
 		// Pixel katanas (Three-Blade Ronin): the hand swords slash.
+		if (v.skillAnim) {
+			v.skillAnim.t += dt;
+			if (v.skillAnim.t > (v.skillAnim.slot === 1 ? 0.65 : 1.55)) v.skillAnim = undefined;
+		}
 		if (v.parts.swords) this.slashSwords(v);
 		const k = 1.5; // HERO_SCALE: world px per picture px
 		const bx = p.X + math.cos(v.aim) * push * k;
