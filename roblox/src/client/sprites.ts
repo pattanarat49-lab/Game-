@@ -90,8 +90,8 @@ const SWORDS: Record<string, SwordRig> = {
 	zoro: {
 		erase: eraseRows([[0, 18, 25, 40], [19, 23, 23, 40]]),
 		hands: [[8, 26], [23, 25]],
-		idle: [rad(-150), rad(-57)],
-		mouth: { x: 11, y: 19, angle: rad(-6), len: 13 },
+		idle: [rad(-110), rad(-57)],
+		mouth: { x: 18, y: 19, angle: rad(-6), len: 13 },
 	},
 };
 export function swordRig(hero: string): SwordRig | undefined {
@@ -452,7 +452,7 @@ export function setSwords(parts: PoseParts, poses: SwordPose[], front: boolean) 
 		const deg = math.round(math.deg(p.angle) / 3) * 3;
 		const hx = rig.hands[i][0] + math.round(p.dx);
 		const hy = rig.hands[i][1] + math.round(p.dy);
-		const z = i === 0 ? (front ? 5 : 1) : 5;
+		const z = i === 0 && !front ? 1 : 5;
 		const key = `${deg}:${hx}:${hy}:${z}`;
 		if (shown[i] === key) continue;
 		shown[i] = key;

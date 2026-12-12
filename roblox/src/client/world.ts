@@ -749,7 +749,7 @@ export class WorldView {
 	}
 
 	/**
-	 * Three-Blade Ronin's hand swords: at rest they point out to the sides; a basic attack winds both
+	 * Three-Blade Ronin's hand swords: at rest they point up; a basic attack winds both
 	 * back and cuts them across each other through the aim (an X), the way flipping on each attack.
 	 * The sword in his teeth stays still.
 	 */
@@ -787,7 +787,7 @@ export class WorldView {
 			const reach = i === 0 ? 4 : 3;
 			poses.push({ angle, dx: math.cos(aim) * reach * ext, dy: math.sin(aim) * reach * ext });
 		}
-		setSwords(v.parts, poses, t >= 0);
+		setSwords(v.parts, poses, true); // both in front of the body (the left one points up past his face)
 	}
 
 	private animateHero(v: HeroView, p: Vector2, dt: number) {
