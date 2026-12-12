@@ -32,6 +32,8 @@ const keyOf = (p: Player) => `u${p.UserId}`;
 const data = new Map<Player, Unlocks>();
 /** Players whose saved data could not be read: they play every hero this visit and nothing is saved. */
 const unreadable = new Set<Player>();
+/** Roblox accounts (lower-case names) that always own every hero (asked by the game's owner). */
+const ALL_HEROES_ACCOUNTS = ["dueldeveloper"];
 /** Left before their data had loaded. */
 const gone = new Set<Player>();
 
@@ -90,6 +92,14 @@ function load(p: Player) {
 			const owned = typeIs(g.owned, "table") ? (g.owned as defined[]).filter(isHero) : [];
 			const offer = typeIs(g.offer, "table") ? (g.offer as defined[]).filter(isHero) : undefined;
 			d = { owned, spins: typeIs(g.spins, "number") ? math.max(0, math.floor(g.spins)) : 0, offer, lastWin: typeIs(g.lastWin, "number") ? g.lastWin : undefined };
+		}
+	}
+	if (ALL_HEROES_ACCOUNTS.includes(p.Name.lower())) {
+		const missing = HERO_IDS.filter((h) => !d.owned.includes(h));
+		if (missing.size() > 0) {
+			d.owned = [...d.owned, ...missing];
+			d.offer = undefined;
+			fresh = true;
 		}
 	}
 	if (d.owned.size() === 0 && (d.offer === undefined || d.offer.size() !== STARTER_OFFER)) {

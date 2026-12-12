@@ -44,7 +44,7 @@ assert(remote, "no RemoteEvent")
 
 local function player(id, name)
 	local attrs = {}
-	return { UserId = id, DisplayName = name, SetAttribute = function(_, k, v) attrs[k] = v end, GetAttribute = function(_, k) return attrs[k] end }
+	return { UserId = id, Name = name, DisplayName = name, SetAttribute = function(_, k, v) attrs[k] = v end, GetAttribute = function(_, k) return attrs[k] end }
 end
 local alice = player(1, "Alice")
 local bob = player(2, "Bob")
@@ -221,5 +221,12 @@ assert(got and got ~= doffer[1] and got ~= doffer[2] and got ~= doffer[3], "spin
 assert(dave:GetAttribute("spins") == spins0 - 1, "spin not spent")
 assert(#string.split(dave:GetAttribute("owned"), ",") == 4, "spun hero not owned")
 S.RunService.IsStudio = function() return false end
+-- The owner's DuelDeveloper account plays every hero.
+local dev = player(5, "DuelDeveloper")
+S.Players.PlayerAdded:Fire(dev)
+tick(0.1)
+assert(dev:GetAttribute("offer") == "", "DuelDeveloper was asked to pick starters")
+assert(#string.split(dev:GetAttribute("owned"), ",") > 100, "DuelDeveloper does not own every hero")
+print("unlocks: DuelDeveloper owns", #string.split(dev:GetAttribute("owned"), ","))
 print("unlocks: starters", carol:GetAttribute("owned"), "dave spun", got, "spins left", dave:GetAttribute("spins"))
 print("server test ok")
