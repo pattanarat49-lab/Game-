@@ -36,6 +36,8 @@ import {
   EMBER,
   FIRE_BOLT,
   ROCK_WALL,
+  ROCK_WALL_CRACKED,
+  ROCK_WALL_BROKEN,
   ANVIL,
   METEOR,
   JACK_BOX,
@@ -197,6 +199,8 @@ export class BootScene extends Phaser.Scene {
     this.addCanvas("ember", renderPixelSprite(EMBER));
     this.addCanvas("firebolt", renderPixelSprite(FIRE_BOLT));
     this.addCanvas("rockwall", renderPixelSprite(ROCK_WALL));
+    this.addCanvas("rockwall_1", renderPixelSprite(ROCK_WALL_CRACKED));
+    this.addCanvas("rockwall_2", renderPixelSprite(ROCK_WALL_BROKEN));
     this.addCanvas("anvil", renderPixelSprite(ANVIL));
     this.addCanvas("meteor", renderPixelSprite(METEOR));
     this.addCanvas("jackbox", renderPixelSprite(JACK_BOX));

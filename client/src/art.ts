@@ -1984,18 +1984,71 @@ export const EMBER: PixelSprite = {
   palette: { o: "#ff6a1a", y: "#fff07a" },
 };
 
+// STONE WALL rocks: a standing slab seen from the front-top (lit top face, shaded front), 12x16.
+// Three looks, picked by the rock's HP: whole, cracked, and chipped/crumbling (fix 2026-12-12).
+const ROCK_PAL = { k: OUTLINE, T: "#c4b394", t: "#e2d6b4", L: "#a8946f", b: "#86735a", m: "#9c8869", d: "#5e4d3a", c: "#2a1d14", g: "#6f8f3e" };
 export const ROCK_WALL: PixelSprite = {
   grid: [
-    "..dddd..",
-    ".dLLbbd.",
-    "dLbbbbbd",
-    "dbbbLbbd",
-    "dbbbbbbd",
-    "dbLbbbdd",
-    ".dbbbbd.",
-    "..dddd..",
+    "..kkkkkkkk..",
+    ".kTTtTTTTTk.",
+    "kTTTTTTtTTTk",
+    "kTtTTTTTTTTk",
+    "kLLLLLLLLLLk",
+    "kbbmbbbbbbdk",
+    "kbbbbbbmbbdk",
+    "kbbbbbbbbbdk",
+    "kbmbbbbbbbdk",
+    "kbbbbbmbbbdk",
+    "kbbbbbbbbbdk",
+    "kbbbmbbbbmdk",
+    "kbbbbbbbbbdk",
+    "kgdbbbbbbddk",
+    ".kddddddddk.",
+    "..kkkkkkkk..",
   ],
-  palette: { d: "#4a3a2a", b: "#7a6a52", L: "#a89a7a" },
+  palette: ROCK_PAL,
+};
+export const ROCK_WALL_CRACKED: PixelSprite = {
+  grid: [
+    "..kkkkkkkk..",
+    ".kTTtTTcTTk.",
+    "kTTTTTTcTTTk",
+    "kTtTTTcTTTTk",
+    "kLLLLLcLLLLk",
+    "kbbmbbcbbbdk",
+    "kbbbbcbmbbdk",
+    "kbbbbcbbbbdk",
+    "kbmbbbcbbbdk",
+    "kbcbbbcbbbdk",
+    "kbbcbcbbbbdk",
+    "kbbbcbbbbmdk",
+    "kbbbcbbbbbdk",
+    "kgdbbbbbbddk",
+    ".kddddddddk.",
+    "..kkkkkkkk..",
+  ],
+  palette: ROCK_PAL,
+};
+export const ROCK_WALL_BROKEN: PixelSprite = {
+  grid: [
+    "............",
+    "....kkkk....",
+    "..kkTTtTk...",
+    ".kTTTTcTTkk.",
+    "kLLLLLcLLLLk",
+    "kbbmbcbbcbdk",
+    "kbbbbcbmcbdk",
+    "kbcbcbbbcbdk",
+    "kbmcbbcbbcdk",
+    "kbcbbbcbbbdk",
+    "kcbcbcbbcbdk",
+    "kbbbcbbbcmdk",
+    "kbcbcbbcbbdk",
+    "kgdbbcbbbddk",
+    ".kddddddddk.",
+    "..kkkkkkkk..",
+  ],
+  palette: ROCK_PAL,
 };
 
 export const ANVIL: PixelSprite = {

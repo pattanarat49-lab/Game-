@@ -87,6 +87,8 @@ S.MemoryStoreService = { GetSortedMap = function() error("no memory stores") end
 S.HttpService = { GenerateGUID = function() return "guid" end, JSONEncode = S.HttpService.JSONEncode, JSONDecode = S.HttpService.JSONDecode }
 S.RunService = { Heartbeat = signal(), RenderStepped = signal(), IsStudio = function() return false end, IsRunning = function() return false end, IsClient = function() return false end }
 S.Workspace = fakeInstance("Workspace")
+S.TweenService = { Create = function() return { Play = function() end } end }
+_G.__EXTRA.TweenInfo = { new = function(...) return { ... } end }
 S.ServerScriptService = T.node("ServerScriptService", nil, nil, "Folder")
 do
 	local f = T.node("Riftborn", T.ROOT .. "out/server", S.ServerScriptService, "Folder")

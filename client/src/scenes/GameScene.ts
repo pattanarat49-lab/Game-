@@ -231,6 +231,8 @@ interface EnemyView {
   knight?: { key: string; t: number; landed: number };
   /** Cthulhu: the move and phase showing, and for how long. */
   cth?: { key: string; t: number; landed: number };
+  /** STONE WALL rock: when it burst out of the ground (for the rise). */
+  born?: number;
 }
 
 /** Where Cthulhu's body sits in each pose picture (x share, feet y share): the tentacles reach out to the right. */
@@ -316,9 +318,17 @@ const ENEMY_SCALE: Record<EnemyKind, number> = {
   dirtblock: 1.3,
   tntblock: 1.3,
   craftblock: 1.3,
-  rockwall: 1.3,
+  rockwall: 1.4,
   dummy: 2.2,
 };
+
+/** STONE WALL: how long a rock takes to burst up out of the ground. */
+const ROCK_RISE_MS = 260;
+/** STONE WALL: the rock's look by its HP (whole, cracked, crumbling). */
+function rockWallLook(hp: number, maxHp: number): string {
+  const f = hp / Math.max(1, maxHp);
+  return f > 0.66 ? "rockwall" : f > 0.33 ? "rockwall_1" : "rockwall_2";
+}
 
 export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -1981,6 +1991,8 @@ export class GameScene extends Phaser.Scene {
         this.effects.push({ kind: "muzzle", x, y, aim, range: 14, arc: 0, age: 0, life: 0.12 });
         break;
       case "wall":
+        cam.shake(160, 0.006); // the ground heaves as the wall comes up
+        break;
       case "anvil":
       case "meteor":
       case "blizzard":
@@ -3292,18 +3304,23 @@ export class GameScene extends Phaser.Scene {
       let view = this.enemies.get(id);
       if (!view) {
         const sprite = this.add.image(e.x, e.y, e.kind).setOrigin(0.5, e.kind === "knight" ? 0.9 : e.kind === "cthulhu" ? 0.93 : e.kind === "godknight" ? 0.96 : 0.75).setScale(ENEMY_SCALE[e.kind as EnemyKind]);
-        sprite.setAlpha(0);
-        this.tweens.add({ targets: sprite, alpha: 1, duration: 300 });
         view = { sprite, bar: this.add.graphics(), x: e.x, y: e.y, vx: 0, vy: 0 };
+        if (e.kind === "rockwall") view.born = this.time.now; // bursts up out of the ground instead of fading in
+        else {
+          sprite.setAlpha(0);
+          this.tweens.add({ targets: sprite, alpha: 1, duration: 300 });
+        }
         this.enemies.set(id, view);
       }
       const s = view.sprite;
       const asHuman = state.reality > 0;
-      const etex = asHuman ? "human" : e.kind;
+      const etex = asHuman ? "human" : e.kind === "rockwall" ? rockWallLook(e.hp, e.maxHp) : e.kind;
       const knightPose = (e.kind === "knight" || e.kind === "cthulhu") && !asHuman && s.texture.key.startsWith(`${e.kind}_`); // animKnight picks his frame
       if (s.texture.key !== etex && !knightPose) {
+        const cracked = e.kind === "rockwall" && s.texture.key.startsWith("rockwall");
         s.setTexture(etex).setScale(asHuman ? 1.2 : ENEMY_SCALE[e.kind as EnemyKind]);
-        this.sparks.explode(8, s.x, s.y - 4);
+        if (cracked) this.rockChips(s.x, s.y - 6, 4); // a chunk breaks off
+        else this.sparks.explode(8, s.x, s.y - 4);
       }
       const at = this.smoothed(`e${id}`, e.x, e.y);
       if (Math.abs(at.x - s.x) > 0.05) s.setFlipX(at.x < s.x);
@@ -3315,6 +3332,13 @@ export class GameScene extends Phaser.Scene {
       s.setPosition(at.x, at.y);
       // BIG LIGHT: enlarged monsters are drawn bigger.
       s.setScale((asHuman ? 1.2 : ENEMY_SCALE[e.kind as EnemyKind]) * (e.big > 0 ? BIG_SCALE : 1));
+      if (view.born !== undefined) {
+        // STONE WALL: the rock shoots up out of the ground with a little overshoot, then trembles as it is hit.
+        const k = Math.min(1, (this.time.now - view.born) / ROCK_RISE_MS);
+        const rise = k >= 1 ? 1 : Phaser.Math.Easing.Back.Out(k);
+        s.setScale(s.scaleX, s.scaleY * Math.max(0.05, rise));
+        if (e.hitFlash > 0) s.x += Math.sin(this.time.now / 18) * 0.8;
+      }
       // L's foresight: a ghost shows where this monster will be in half a second.
       if (foresight) {
         if (!view.ghost) view.ghost = this.add.image(s.x, s.y, e.kind).setOrigin(0.5, 0.75).setScale(s.scale).setTint(0xd890ff);
@@ -3350,7 +3374,8 @@ export class GameScene extends Phaser.Scene {
       const w = Math.max(12, def.radius * 2);
       view.bar.clear();
       if (e.big > 0) view.bar.lineStyle(1, 0xfff07a, 0.6).strokeEllipse(s.x, s.y + 1, def.radius * 2 * BIG_SCALE + 6, def.radius * BIG_SCALE + 3);
-      if (e.hp < e.maxHp) {
+      if (e.hp < e.maxHp && !def.block) {
+        // (Blocks show no bar: STONE WALL rocks crack instead.)
         view.bar.fillStyle(0x000000, 0.7).fillRect(s.x - w / 2, s.y + 4, w, 2);
         view.bar.fillStyle(0xff5a36, 1).fillRect(s.x - w / 2, s.y + 4, w * (e.hp / e.maxHp), 2);
       }
@@ -3375,6 +3400,14 @@ export class GameScene extends Phaser.Scene {
         this.tracks.delete(`e${id}`);
         continue;
       }
+      if (view.born !== undefined) {
+        // A STONE WALL rock is gone: its "rockbreak" zone draws the crumbling.
+        view.sprite.destroy();
+        view.bar.destroy();
+        this.enemies.delete(id);
+        this.tracks.delete(`e${id}`);
+        continue;
+      }
       const big = !!ENEMIES[view.sprite.texture.key as EnemyKind]?.boss;
       this.sparks.explode(big ? 60 : 14, view.sprite.x, view.sprite.y - 4);
       if (big) this.cameras.main.shake(400, 0.01);
@@ -3384,6 +3417,20 @@ export class GameScene extends Phaser.Scene {
       this.enemies.delete(id);
       this.tracks.delete(`e${id}`);
     }
+  }
+
+  /** STONE WALL: little stone chunks that hop off a rock and a puff of dust (cracks and crumbling). */
+  private rockChips(x: number, y: number, n: number) {
+    const cols = [0x86735a, 0xa8946f, 0x5e4d3a, 0xc4b394];
+    for (let i = 0; i < n; i++) {
+      const size = 1.5 + Math.random() * 2;
+      const chip = this.add.rectangle(x + (Math.random() - 0.5) * 8, y + (Math.random() - 0.5) * 8, size, size, cols[i % cols.length]).setDepth(y + 20);
+      const dx = (Math.random() - 0.5) * 30;
+      this.tweens.add({ targets: chip, x: chip.x + dx, duration: 420, ease: "Linear" });
+      this.tweens.add({ targets: chip, y: chip.y - 6 - Math.random() * 8, duration: 160, ease: "Quad.Out", yoyo: false, onComplete: () => this.tweens.add({ targets: chip, y: y + 10 + Math.random() * 4, alpha: 0, angle: 180, duration: 300, ease: "Quad.In", onComplete: () => chip.destroy() }) });
+    }
+    const dust = this.add.ellipse(x, y + 8, 10, 4, 0xb8a888, 0.55).setDepth(y + 19);
+    this.tweens.add({ targets: dust, scaleX: 2.6, scaleY: 2.2, alpha: 0, duration: 450, ease: "Quad.Out", onComplete: () => dust.destroy() });
   }
 
   /**
@@ -4657,6 +4704,43 @@ export class GameScene extends Phaser.Scene {
         sky.fillStyle(0xffd23f, 0.8 * (1 - t)).fillCircle(z.x, z.y - 4, z.radius * 0.5 * (0.5 + t));
         sky.fillStyle(0xff6a2a, 0.6 * (1 - t)).fillCircle(z.x, z.y - 4, z.radius * (0.4 + 0.6 * t));
         floor.lineStyle(3, 0xffffff, 1 - t).strokeCircle(z.x, z.y, z.radius * t);
+      } else if (z.kind === "rockrise") {
+        // STONE WALL: the ground splits and dust bursts out as each rock shoots up.
+        const t = 1 - z.life / z.maxLife;
+        const seed = (z.x * 7 + z.y * 13) % 6.283;
+        floor.lineStyle(1, 0x3a2a1c, 0.8 * (1 - t));
+        for (let i = 0; i < 4; i++) {
+          const a = seed + (i * Math.PI) / 2;
+          const r = 7 + 9 * Math.min(1, t * 2.5);
+          floor.lineBetween(z.x + Math.cos(a) * 4, z.y + Math.sin(a) * 2 + 3, z.x + Math.cos(a + 0.3) * r, z.y + Math.sin(a + 0.3) * r * 0.5 + 3);
+        }
+        for (let i = 0; i < 5; i++) {
+          const a = seed + i * 1.26;
+          const d = 4 + 14 * t;
+          sky.fillStyle(i % 2 ? 0xc8b896 : 0xa89878, 0.55 * (1 - t)).fillCircle(z.x + Math.cos(a) * d, z.y + 4 + Math.sin(a) * d * 0.45 - 6 * t, 2.5 + 3 * t);
+        }
+      } else if (z.kind === "rockbreak") {
+        // A STONE WALL rock crumbles: chunks hop off and tumble down, and the dust settles.
+        const t = 1 - z.life / z.maxLife;
+        const seed = (z.x * 7 + z.y * 13) % 6.283;
+        const cols = [0x86735a, 0xa8946f, 0x5e4d3a, 0xc4b394];
+        floor.fillStyle(0xb8a888, 0.5 * (1 - t)).fillEllipse(z.x, z.y + 6, 14 + 22 * t, 6 + 8 * t);
+        for (let i = 0; i < 8; i++) {
+          const a = seed + i * 0.785;
+          const spd = 10 + ((i * 37) % 11);
+          const cx = z.x + Math.cos(a) * spd * t;
+          const cy = z.y - 8 + Math.sin(a) * spd * 0.4 * t - 22 * t + 34 * t * t; // up, then down
+          const size = 2 + (i % 3);
+          sky.fillStyle(cols[i % 4], 1 - t * t).fillRect(cx - size / 2, cy - size / 2, size, size);
+        }
+      } else if (z.kind === "rockhit") {
+        // A foe's shot smashes on the STONE WALL: a spray of grit.
+        const t = 1 - z.life / z.maxLife;
+        sky.lineStyle(1, 0xe2d6b4, 1 - t);
+        for (let i = 0; i < 5; i++) {
+          const a = (z.x + z.y + i * 1.3) % 6.283;
+          sky.lineBetween(z.x + Math.cos(a) * 2 * (1 + 3 * t), z.y + Math.sin(a) * 2 * (1 + 3 * t), z.x + Math.cos(a) * (4 + 8 * t), z.y + Math.sin(a) * (4 + 8 * t));
+        }
       } else if (z.kind === "build") {
         const t = 1 - z.life / z.maxLife;
         floor.lineStyle(2, 0xc8ffc8, 1 - t).strokeRect(z.x - 10 - 8 * t, z.y - 10 - 8 * t, 20 + 16 * t, 20 + 16 * t);

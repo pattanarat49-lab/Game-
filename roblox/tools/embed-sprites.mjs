@@ -207,7 +207,7 @@ for (const [id, name] of [["titanform", "TITAN_FORM"], ["batform", "BAT_FORM"]])
 // Monsters drawn from pixel grids: the Tutorial's straw dummies and Block Crafter's blocks.
 // Stored as "enemy:<kind>" with the web game's ENEMY_SCALE (no hero 1.5x on these).
 const ART = await load("art.ts");
-const ENEMY_ART = { dummy: ["DUMMY", 2.2], dirtblock: ["DIRT_BLOCK", 1.3], tntblock: ["TNT_BLOCK", 1.3], craftblock: ["CRAFT_BLOCK", 1.3] };
+const ENEMY_ART = { dummy: ["DUMMY", 2.2], dirtblock: ["DIRT_BLOCK", 1.3], tntblock: ["TNT_BLOCK", 1.3], craftblock: ["CRAFT_BLOCK", 1.3], rockwall: ["ROCK_WALL", 1.4], rockwall_1: ["ROCK_WALL_CRACKED", 1.4], rockwall_2: ["ROCK_WALL_BROKEN", 1.4] };
 for (const [kind, [name, scale]] of Object.entries(ENEMY_ART)) {
   const sprite = ART[name];
   if (!sprite) continue;

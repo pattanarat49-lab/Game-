@@ -2187,13 +2187,23 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     return n;
   }
 
-  /** A dirt block in the way of something of this radius at (x, y)? Walls off monsters and their shots. */
+  /** A dirt block or STONE WALL rock in the way of something of this radius at (x, y)? Walls off monsters and their shots. */
   private blockAt(x: number, y: number, radius: number): string | undefined {
     let hit: string | undefined;
     this.state.enemies.forEach((b, bid) => {
-      if (!hit && b.kind === "dirtblock" && Math.hypot(b.x - x, b.y - y) < radius + ENEMIES.dirtblock.radius) hit = bid;
+      if (!hit && (b.kind === "dirtblock" || b.kind === "rockwall") && Math.hypot(b.x - x, b.y - y) < radius + ENEMIES[b.kind as EnemyKind].radius) hit = bid;
     });
     return hit;
+  }
+
+  /**
+   * STONE WALL rocks only stand in the way of the Geomancer's foes: his own (and his team's)
+   * shots, swings and blasts pass through them (fix 2026-12-12; they used to break his own wall).
+   */
+  private wallSpares(e: E, eid: string, attacker: string | undefined): boolean {
+    if (e.kind !== "rockwall" || !attacker) return false;
+    const builder = this.enemyBrains.get(eid)?.owner;
+    return !!builder && (this.rootOf(attacker) === this.rootOf(builder) || !this.isFoe(attacker, builder));
   }
 
   /** Players actually connected (not clones). */
@@ -2619,10 +2629,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       if (brain.walls) {
         brain.walls.left -= dt;
         if (brain.walls.left <= 0) {
-          for (const eid of brain.walls.ids) {
-            this.state.enemies.delete(eid);
-            this.enemyBrains.delete(eid);
-          }
+          this.crumbleWall(brain.walls.ids);
           brain.walls = undefined;
         }
       }
@@ -4081,7 +4088,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       }
       case "wall": {
         // STONE WALL: rocks rise across the aim; they stop shots until broken (or they crumble).
-        if (brain.walls) for (const eid of brain.walls.ids) [s.enemies.delete(eid), this.enemyBrains.delete(eid)];
+        if (brain.walls) this.crumbleWall(brain.walls.ids);
         const cx = p.x + Math.cos(p.aim) * skill.radius;
         const cy = p.y + Math.sin(p.aim) * skill.radius;
         const n = skill.count ?? 5;
@@ -4099,9 +4106,9 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           s.enemies.set(eid, e);
           this.enemyBrains.set(eid, { shootTimer: 999, burstAngle: 0, beamTimer: 999, kbx: 0, kby: 0, owner: id });
           ids.push(eid);
+          this.addZone("rockrise", x, y, 12, 0.45, { owner: id, every: Infinity, damage: 0 }); // dust as each rock bursts up
         }
         brain.walls = { ids, left: skill.duration ?? 6 };
-        this.addZone("build", cx, cy, 30, 0.3, { owner: id, every: Infinity, damage: 0 });
         break;
       }
       case "quake": {
@@ -5480,7 +5487,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
 
   private damageEnemy(eid: string, damage: number, owner?: string, pierce = false) {
     const e = this.state.enemies.get(eid);
-    if (!e) return;
+    if (!e || this.wallSpares(e, eid, owner)) return;
     const killer = this.state.players.get(this.rootOf(owner));
     if (e.kind === "knight" && e.move === 3 && e.beamState === 2) return; // in the air: nothing reaches him
     if (e.kind === "cthulhu" && e.move === 4 && e.beamState === 2) return; // Cthulhu in the air too
@@ -5530,8 +5537,19 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     this.addZone("build", spot.x, spot.y, 10, 0.3, { owner: id, every: Infinity, damage: 0 });
   }
 
+  /** STONE WALL: the rocks still standing crumble away (time up, or a new wall). */
+  private crumbleWall(ids: string[]) {
+    for (const eid of ids) {
+      const e = this.state.enemies.get(eid);
+      if (e) this.addZone("rockbreak", e.x, e.y, 12, 0.6, { owner: this.enemyBrains.get(eid)?.owner ?? "", every: Infinity, damage: 0 });
+      this.state.enemies.delete(eid);
+      this.enemyBrains.delete(eid);
+    }
+  }
+
   /** A block was broken: TNT blows up, and a crafting table broken by its builder doubles his damage for good. */
   private breakBlock(e: E, builder: string, breaker?: string) {
+    if (e.kind === "rockwall") this.addZone("rockbreak", e.x, e.y, 12, 0.6, { owner: builder, every: Infinity, damage: 0 });
     if (e.kind === "tntblock") {
       this.addZone("boom", e.x, e.y, TNT_RADIUS, 0.45, { owner: builder, every: Infinity, damage: 0 });
       const p = this.state.players.get(builder);
@@ -6265,9 +6283,16 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
         if (!s.bullets.has(id)) return;
       }
       s.enemies.forEach((e, eid) => {
-        if (!s.bullets.has(id) || brain.hit.has(eid)) return;
+        if (!s.bullets.has(id) || brain.hit.has(eid) || this.wallSpares(e, eid, brain.owner)) return;
         const def = ENEMIES[e.kind as EnemyKind];
         if (Math.hypot(e.x - b.x, e.y - b.y) < this.er(e) + hitRadius) {
+          if (e.kind === "rockwall") {
+            // A foe's shot smashes into the STONE WALL and stops there, however much it pierces.
+            this.damageEnemy(eid, brain.damage, brain.owner);
+            this.addZone("rockhit", b.x, b.y, 6, 0.25, { owner: brain.owner ?? "", every: Infinity, damage: 0 });
+            this.removeBullet(id);
+            return;
+          }
           if (brain.blast > 0) {
             // Magic explodes on the first enemy it touches.
             this.sweep(brain.owner ?? "", b.x, b.y, 0, brain.blast, Math.PI * 2, brain.damage);

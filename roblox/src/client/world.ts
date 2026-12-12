@@ -2,7 +2,7 @@
 // heroes as their pixel pictures on billboards, monsters, shots and skill zones.
 // The game's 2D world (x right, y down, in pixels) maps to studs as (x * S, height, y * S).
 
-import { Workspace } from "@rbxts/services";
+import { TweenService, Workspace } from "@rbxts/services";
 import { areaOf, BIG_SCALE, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
 import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
 import { royaleRadius } from "shared/gen/royale";
@@ -217,6 +217,15 @@ interface ThingView {
 	to: Vector2;
 	track?: Track;
 	extra?: Instance;
+	/** Pixel-art monsters: the picture showing (STONE WALL rocks change it as they crack). */
+	look?: string;
+	pic?: BillboardGui;
+}
+
+/** STONE WALL: the rock's look by its HP (whole, cracked, crumbling), as on the web. */
+function rockWallLook(hp: number, maxHp: number): string {
+	const f = hp / math.max(1, maxHp);
+	return f > 0.66 ? "rockwall" : f > 0.33 ? "rockwall_1" : "rockwall_2";
 }
 
 export class WorldView {
@@ -578,13 +587,22 @@ export class WorldView {
 		const x = r[E.x] as number;
 		const y = r[E.y] as number;
 		const p = part({ Shape: Enum.PartType.Ball, Size: Vector3.one.mul(radius * 2 * S), Position: toWorld(x, y, radius * S), Color: kindColor(kind), Material: Enum.Material.SmoothPlastic }, this.folder);
-		// Monsters with pixel art (straw dummies, Block Crafter's blocks) are drawn as in the web game.
-		const pic = enemyBillboard(kind);
+		// Monsters with pixel art (straw dummies, Block Crafter's blocks, STONE WALL rocks) are drawn as in the web game.
+		const look = kind === "rockwall" ? rockWallLook(r[E.hp] as number, r[E.maxHp] as number) : kind;
+		const pic = enemyBillboard(look);
 		if (pic) {
 			p.Transparency = 1;
 			p.Size = Vector3.one.mul(0.2);
 			pic.Adornee = p;
 			pic.Parent = p;
+			if (kind === "rockwall") {
+				// The rock bursts up out of the ground (grows from its foot, with a little overshoot).
+				const full = pic.Size;
+				const off = pic.StudsOffset;
+				pic.Size = new UDim2(full.X.Scale, 0, full.Y.Scale * 0.05, 0);
+				pic.StudsOffset = off.sub(new Vector3(0, full.Y.Scale * 0.475, 0));
+				TweenService.Create(pic, new TweenInfo(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size: full, StudsOffset: off }).Play();
+			}
 		}
 		const info = new Instance("BillboardGui");
 		info.Size = UDim2.fromOffset(110, 30);
@@ -597,6 +615,7 @@ export class WorldView {
 		name.Parent = info;
 		const bar = new Instance("Frame");
 		bar.Name = "Bar";
+		bar.Visible = !def?.block; // blocks show no bar: STONE WALL rocks crack instead
 		bar.Size = new UDim2(def?.boss ? 1 : 0.5, 0, 0, 5);
 		bar.Position = new UDim2(def?.boss ? 0 : 0.25, 0, 0, 16);
 		bar.BackgroundColor3 = Color3.fromHex("1f1f2a");
@@ -611,7 +630,7 @@ export class WorldView {
 		const pos = new Vector2(x, y);
 		const track = new Track();
 		track.add(this.snapT, pos);
-		return { part: p, from: pos, to: pos, track, extra: fill };
+		return { part: p, from: pos, to: pos, track, extra: fill, look, pic };
 	}
 
 	private updateEnemy(v: ThingView, r: Row) {
@@ -620,6 +639,20 @@ export class WorldView {
 		const fill = v.extra as Frame;
 		fill.Size = UDim2.fromScale(math.clamp((r[E.hp] as number) / math.max(1, r[E.maxHp] as number), 0, 1), 1);
 		v.part.Material = (r[E.hitFlash] as number) > 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
+		if (r[E.kind] === "rockwall" && v.pic) {
+			// STONE WALL: cracks show as the rock is hit.
+			const look = rockWallLook(r[E.hp] as number, r[E.maxHp] as number);
+			if (look !== v.look) {
+				const pic = enemyBillboard(look);
+				if (pic) {
+					pic.Adornee = v.part;
+					pic.Parent = v.part;
+					v.pic.Destroy();
+					v.pic = pic;
+					v.look = look;
+				}
+			}
+		}
 	}
 
 	private newBullet(r: Row): ThingView {
