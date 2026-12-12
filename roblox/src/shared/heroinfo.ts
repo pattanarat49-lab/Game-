@@ -1357,7 +1357,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"key": "E",
 				"name": "COCKROACH SHOT",
 				"cd": "CD 10s",
-				"text": "A shot that bursts into cockroaches where it lands; anyone they touch freezes in fright for 2s.",
+				"text": "A shot that bursts into cockroaches where it lands; they scurry off, bouncing off walls up to 3 times, and anyone they touch freezes in fright for 2s.",
 				"num": "Damage 11, bursts into 10, stun 2s"
 			}
 		]

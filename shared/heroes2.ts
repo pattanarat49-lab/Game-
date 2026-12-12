@@ -190,8 +190,8 @@ const ROSTER = {
     ["PHOENIX PELLET", 7, "a blast shaped like a red skull goes off on the aimed spot.", [
       { do: "drop", at: 160, delay: 0.5, radius: 65, look: "skull", color: "ff2020", dmg: 70 },
     ]],
-    ["COCKROACH SHOT", 10, "a shot that bursts into cockroaches where it lands; anyone they touch freezes in fright for 2s.", [
-      { do: "shots", n: 1, spread: 0, speed: 380, range: 200, shape: "orb", size: 5, color: "6a4020", dmg: 10, split: { n: 10, range: 70, speed: 200, shape: "roach", size: 3, color: "3a2010", stun: 2 } },
+    ["COCKROACH SHOT", 10, "a shot that bursts into cockroaches where it lands; they scurry off, bouncing off walls up to 3 times, and anyone they touch freezes in fright for 2s.", [
+      { do: "shots", n: 1, spread: 0, speed: 380, range: 200, shape: "orb", size: 5, color: "6a4020", dmg: 10, split: { n: 10, range: 1200, speed: 200, shape: "roach", size: 3, color: "3a2010", stun: 2, bounce: 3 } },
     ]]),
   chopper: hero("support", "Reindeer Doctor", "Tiny doctor", 100, punch(22), "Hoof punches.",
     ["GROWTH PILL", 12, "turns huge: 40% less damage taken and 30% harder hits for 5s, and heals 6%.", [

@@ -625,8 +625,10 @@ interface BulletBrain {
   hitSize?: number;
   /** Wall bounces left (DIRECT VOLLEY). */
   bounces?: number;
+  /** Ends soon after the last bounce instead of at the next wall (COCKROACH SHOT roaches). */
+  lastBounce?: boolean;
   /** Bursts into these shots where it ends (COCKROACH SHOT). */
-  split?: { n: number; range: number; speed: number; shape: string; size: number; color: string } & FxHit;
+  split?: { n: number; range: number; speed: number; shape: string; size: number; color: string; bounce?: number } & FxHit;
   /** AXE BOOMERANG: foes it caught, dragged home with it. */
   carry?: Set<string>;
   /** Fire & Ice Hero's red shot: sets the target alight (one more hit a moment later). */
@@ -3605,14 +3607,19 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     const brain = this.bulletBrains.get(id);
     if (b && brain?.split) {
       const sp = brain.split;
+      // Burst on the open side of a wall, so bouncing roaches don't start inside it.
+      let [x, y] = [b.x, b.y];
+      const sp0 = Math.hypot(b.vx, b.vy) || 1;
+      for (let k = 0; k < 6 && this.blocked(x, y); k++) [x, y] = [x - (b.vx / sp0) * 3, y - (b.vy / sp0) * 3];
       for (let i = 0; i < sp.n; i++) {
         const a = (i / sp.n) * Math.PI * 2 + Math.random() * 0.3;
-        const bid = this.spawnBullet(`fxo:${sp.shape}:${sp.color}:${sp.size}` as BulletKind, b.x, b.y, a, sp.speed, { owner: brain.owner, damage: sp.dmg ?? 0, pierce: 0, life: sp.range / sp.speed });
+        const bid = this.spawnBullet(`fxo:${sp.shape}:${sp.color}:${sp.size}` as BulletKind, x, y, a, sp.speed, { owner: brain.owner, damage: sp.dmg ?? 0, pierce: 0, life: sp.range / sp.speed });
         const nb = this.bulletBrains.get(bid)!;
         if (sp.stun) nb.stun = sp.stun;
         if (sp.slow) [nb.slow, nb.slowPct] = [sp.slow, sp.slowPct];
         if (sp.root) nb.root = sp.root;
         if (sp.knock) nb.knock = sp.knock;
+        if (sp.bounce) [nb.bounces, nb.lastBounce] = [sp.bounce, true];
       }
     }
     this.removeBullet(id);
@@ -6265,6 +6272,8 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           if (!out(nx, b.y) && !out(b.x, ny)) [b.vx, b.vy] = [-b.vx, -b.vy];
           brain.bounces--;
           brain.hit.clear();
+          // COCKROACH SHOT: after its last bounce a roach runs on a moment, then it is gone.
+          if (brain.lastBounce && brain.bounces <= 0) brain.life = Math.min(brain.life, 0.35);
         }
       }
       b.x += b.vx * dt;
