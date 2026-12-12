@@ -72,12 +72,26 @@ const Z: Record<GroupName, number> = { Side: 1, LegL: 1, LegR: 1, FillL: 1, Fill
 export interface SwordRig {
 	/** Pixels of the picture to leave out (the sword painted in it), as [y, x0, x1] rows (x1 included). */
 	erase: [number, number, number][];
-	/** Where each hand grips its sword (picture-left hand, then picture-right), picture pixels. */
+	/** Where each hand grips its sword (picture-left hand, then picture-right), picture pixels. One or two hands. */
 	hands: [number, number][];
 	/** The hand swords' resting angles (radians, in the unmirrored picture, + turns clockwise on screen). */
 	idle: number[];
-	/** The sword held in the teeth (it never moves): grip pixel, angle and blade length. */
-	mouth: { x: number; y: number; angle: number; len: number };
+	/** A sword held in the teeth (it never moves): grip pixel, angle and blade length. */
+	mouth?: { x: number; y: number; angle: number; len: number };
+	/** Blade length (picture pixels from the guard; 13 if left out). */
+	len?: number;
+	/** The blade's look (steel if left out). */
+	look?: KatanaLook;
+	/** The swords also act out the hero's Q/E (Three-Blade Ronin's skill moves). */
+	skillMoves?: boolean;
+}
+/** A katana's colours. */
+export interface KatanaLook {
+	/** The blade across its width (spine to edge). */
+	blade: ColorSequence;
+	tip: Color3;
+	guard: Color3;
+	collar: Color3;
 }
 const rad = math.rad;
 function eraseRows(rects: [number, number, number, number][]): [number, number, number][] {
@@ -92,6 +106,29 @@ const SWORDS: Record<string, SwordRig> = {
 		hands: [[8, 26], [23, 25]],
 		idle: [rad(-110), rad(-57)],
 		mouth: { x: 18, y: 19, angle: rad(-6), len: 13 },
+		skillMoves: true,
+	},
+	// Flowing Blade: one longer black-bladed katana in his right hand. The blue water crescent painted
+	// at his right side is left out of the picture.
+	tanjiro: {
+		erase: [
+			[6, 30, 31], [7, 29, 33], [8, 29, 34], [9, 28, 35], [10, 27, 35], [11, 27, 35], [12, 27, 36], [13, 27, 36],
+			[14, 28, 28], [14, 30, 36], [15, 29, 36], [16, 28, 35], [17, 27, 35], [18, 26, 34], [19, 26, 33], [20, 26, 32],
+			[21, 27, 33], [22, 27, 30], [22, 32, 32], [23, 27, 31], [24, 23, 30], [25, 23, 27], [26, 23, 26],
+		],
+		hands: [[25, 21]],
+		idle: [rad(-58)],
+		len: 17,
+		look: {
+			blade: new ColorSequence([
+				new ColorSequenceKeypoint(0, Color3.fromRGB(10, 10, 14)),
+				new ColorSequenceKeypoint(0.55, Color3.fromRGB(36, 37, 46)),
+				new ColorSequenceKeypoint(1, Color3.fromRGB(96, 100, 116)),
+			]),
+			tip: Color3.fromRGB(128, 132, 148),
+			guard: Color3.fromRGB(58, 56, 64),
+			collar: Color3.fromRGB(214, 164, 52),
+		},
 	},
 };
 export function swordRig(hero: string): SwordRig | undefined {
@@ -101,23 +138,25 @@ export function swordRig(hero: string): SwordRig | undefined {
 const KATANA_LINE = Color3.fromRGB(14, 13, 18);
 const KATANA_GRIP = Color3.fromRGB(34, 30, 46);
 const KATANA_WRAP = Color3.fromRGB(214, 206, 188);
-const KATANA_GUARD = Color3.fromRGB(214, 164, 52);
-const KATANA_COLLAR = Color3.fromRGB(240, 206, 110);
-const KATANA_TIP = Color3.fromRGB(236, 241, 248);
-/** The blade across its width: dark steel spine, bright polished middle, white cutting edge. */
-const KATANA_STEEL = new ColorSequence([
-	new ColorSequenceKeypoint(0, Color3.fromRGB(98, 114, 140)),
-	new ColorSequenceKeypoint(0.45, Color3.fromRGB(196, 207, 222)),
-	new ColorSequenceKeypoint(1, Color3.fromRGB(255, 255, 255)),
-]);
-/** Blade length (picture pixels, from the grip). */
+/** Plain steel: dark spine, bright polished middle, white cutting edge; gold guard and collar. */
+const STEEL: KatanaLook = {
+	blade: new ColorSequence([
+		new ColorSequenceKeypoint(0, Color3.fromRGB(98, 114, 140)),
+		new ColorSequenceKeypoint(0.45, Color3.fromRGB(196, 207, 222)),
+		new ColorSequenceKeypoint(1, Color3.fromRGB(255, 255, 255)),
+	]),
+	tip: Color3.fromRGB(236, 241, 248),
+	guard: Color3.fromRGB(214, 164, 52),
+	collar: Color3.fromRGB(240, 206, 110),
+};
+/** Blade length (picture pixels, from the grip) unless the rig gives one. */
 const KATANA_LEN = 13;
 
 /**
  * One katana's parts, along it (u, from the grip, picture pixels) and across (thickness):
  * [name, u0, u1, thickness, colour, z, square turned 45 degrees].
  */
-const KATANA_PARTS: [string, number, number, number, Color3 | undefined, number, boolean][] = [
+const KATANA_PARTS: [string, number, number, number, Color3 | "guard" | "collar" | "tip" | undefined, number, boolean][] = [
 	["Line", -4.1, -0.9, 2.5, KATANA_LINE, 1, false], // outline of grip + blade (u1 is from the tip)
 	["TipLine", -0.9, -0.9, 1.9, KATANA_LINE, 1, true],
 	["Grip", -3.7, 0.3, 1.5, KATANA_GRIP, 2, false],
@@ -125,15 +164,16 @@ const KATANA_PARTS: [string, number, number, number, Color3 | undefined, number,
 	["Wrap2", -2.0, -2.0, 0.8, KATANA_WRAP, 3, true],
 	["Wrap3", -1.0, -1.0, 0.8, KATANA_WRAP, 3, true],
 	["GuardLine", 0.15, 1.55, 4.1, KATANA_LINE, 2, false],
-	["Guard", 0.4, 1.3, 3.3, KATANA_GUARD, 3, false],
-	["Collar", 1.3, 2.1, 1.7, KATANA_COLLAR, 3, false],
+	["Guard", 0.4, 1.3, 3.3, "guard", 3, false],
+	["Collar", 1.3, 2.1, 1.7, "collar", 3, false],
 	["Blade", 2.1, -0.9, 1.5, undefined, 2, false],
-	["Tip", -0.9, -0.9, 1.06, KATANA_TIP, 3, true],
+	["Tip", -0.9, -0.9, 1.06, "tip", 3, true],
 ];
 
 /** Builds the Frames of one straight katana in `group` (placed later by placeKatana). */
-function buildKatana(group: Frame) {
-	for (const [name, , , , color, z, diamond] of KATANA_PARTS) {
+function buildKatana(group: Frame, look: KatanaLook = STEEL) {
+	for (const [name, , , , part, z, diamond] of KATANA_PARTS) {
+		const color = part === "guard" ? look.guard : part === "collar" ? look.collar : part === "tip" ? look.tip : part;
 		const f = new Instance("Frame");
 		f.Name = name;
 		f.BorderSizePixel = 0;
@@ -142,7 +182,7 @@ function buildKatana(group: Frame) {
 		f.BackgroundColor3 = color ?? Color3.fromRGB(255, 255, 255);
 		if (!color) {
 			const g = new Instance("UIGradient");
-			g.Color = KATANA_STEEL;
+			g.Color = look.blade;
 			g.Rotation = 90; // across the blade
 			g.Parent = f;
 		}
@@ -155,7 +195,7 @@ function buildKatana(group: Frame) {
  * Lays a katana built by buildKatana straight from grip pixel (gx, gy) at `deg` (unmirrored picture;
  * mirrored pictures flip it). Rotated Frames, so the blade is a clean straight line at any angle.
  */
-function placeKatana(group: Frame, w: number, h: number, mirrored: boolean, gx: number, gy: number, deg: number) {
+function placeKatana(group: Frame, w: number, h: number, mirrored: boolean, gx: number, gy: number, deg: number, len = KATANA_LEN) {
 	const a = math.rad(deg);
 	const ca = math.cos(a);
 	const sa = math.sin(a);
@@ -163,8 +203,8 @@ function placeKatana(group: Frame, w: number, h: number, mirrored: boolean, gx: 
 		const f = group.FindFirstChild(name) as Frame | undefined;
 		if (!f) continue;
 		// Negative ends count back from the tip.
-		const u0 = u0raw < 0 && (name === "Tip" || name === "TipLine") ? KATANA_LEN + u0raw : u0raw;
-		const u1 = u1raw < 0 && name !== "Grip" && !diamond ? KATANA_LEN + u1raw : u1raw;
+		const u0 = u0raw < 0 && (name === "Tip" || name === "TipLine") ? len + u0raw : u0raw;
+		const u1 = u1raw < 0 && name !== "Grip" && !diamond ? len + u1raw : u1raw;
 		const mid = (u0 + u1) / 2;
 		let cx = gx + 0.5 + ca * mid;
 		const cy = gy + 0.5 + sa * mid;
@@ -345,11 +385,14 @@ export function heroBillboard(hero: string, mirrored: boolean): BillboardGui {
 				}
 			}
 			if (swords) {
-				// Three straight katanas: one in each hand (posed by setSwords) and one in his teeth,
+				// Straight katanas: one per hand (posed by setSwords) and maybe one in the teeth,
 				// laid once, moving with the head.
-				for (const g of [groups.SwordL, groups.SwordR, groups.SwordM]) buildKatana(g);
+				for (let i = 0; i < swords.hands.size(); i++) buildKatana(i === 0 ? groups.SwordL : groups.SwordR, swords.look);
 				const m = swords.mouth;
-				placeKatana(groups.SwordM, sp.w, sp.h, mirrored, m.x, m.y, math.deg(m.angle));
+				if (m) {
+					buildKatana(groups.SwordM, swords.look);
+					placeKatana(groups.SwordM, sp.w, sp.h, mirrored, m.x, m.y, math.deg(m.angle), m.len);
+				}
 			}
 			if (gloves) {
 				for (const side of ["L", "R"]) {
@@ -439,7 +482,7 @@ export function setSwords(parts: PoseParts, poses: SwordPose[]) {
 	const shown = parts.swordShown;
 	if (!rig || !shown) return;
 	const h = parts.h;
-	for (let i = 0; i < 2; i++) {
+	for (let i = 0; i < rig.hands.size(); i++) {
 		const p = poses[i];
 		const deg = math.round(math.deg(p.angle) * 2) / 2;
 		const gx = rig.hands[i][0] + p.dx;
@@ -448,7 +491,7 @@ export function setSwords(parts: PoseParts, poses: SwordPose[]) {
 		if (shown[i] === key) continue;
 		shown[i] = key;
 		const group = i === 0 ? parts.groups.SwordL : parts.groups.SwordR;
-		if (group) placeKatana(group, parts.w, h, parts.mirrored, gx, gy, deg);
+		if (group) placeKatana(group, parts.w, h, parts.mirrored, gx, gy, deg, rig.len);
 	}
 }
 

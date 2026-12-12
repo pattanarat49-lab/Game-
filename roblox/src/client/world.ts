@@ -530,11 +530,11 @@ export class WorldView {
 		}
 		if (seqs[1][0] !== v.skillSeq) {
 			if (heroOf(hero).skill.kind === "jab") v.swing = SWING_TIME;
-			if (v.parts.swords) v.skillAnim = { slot: 1, t: 0 };
+			if (v.parts.swords?.skillMoves) v.skillAnim = { slot: 1, t: 0 };
 			this.fx.playSkill(id, "skill", castX, castY, aim);
 		}
 		if (seqs[2][0] !== v.skill2Seq) {
-			if (v.parts.swords) v.skillAnim = { slot: 2, t: 0 };
+			if (v.parts.swords?.skillMoves) v.skillAnim = { slot: 2, t: 0 };
 			this.fx.playSkill(id, "skill2", castX, castY, aim);
 		}
 		const dashing = (flags0 & FLAG.dashing) !== 0;
@@ -755,8 +755,8 @@ export class WorldView {
 	}
 
 	/**
-	 * Three-Blade Ronin's hand swords: at rest they point up; a basic attack winds both
-	 * back and cuts them across each other through the aim (an X), the way flipping on each attack.
+	 * Hand swords (Three-Blade Ronin's two, Flowing Blade's one): at rest they point up; a basic attack
+	 * winds them back and cuts through the aim (two cross in an X), the way flipping on each attack.
 	 * The sword in his teeth stays still.
 	 */
 	private slashSwords(v: HeroView) {
@@ -801,12 +801,13 @@ export class WorldView {
 			setSwords(v.parts, poses);
 			return;
 		}
-		for (let i = 0; i < 2; i++) {
+		const n = rig.hands.size();
+		for (let i = 0; i < n; i++) {
 			const idle = rig.idle[i];
-			const sign = i === 1 ? way : -way; // the two blades cut opposite ways
+			const sign = i === 1 || n === 1 ? way : -way; // two blades cut opposite ways
 			const from = aim - sign * math.rad(115);
 			const to = aim + sign * math.rad(75);
-			const tt = t - (i === 0 ? 0.05 : 0); // the second blade a beat behind
+			const tt = t - (i === 0 && n === 2 ? 0.05 : 0); // the second blade a beat behind
 			let angle = idle;
 			let ext = 0;
 			if (t < 0 || tt < 0) angle = idle;
@@ -823,7 +824,7 @@ export class WorldView {
 				angle = turn(to, idle, k);
 				ext = 1 - k;
 			}
-			const reach = i === 0 ? 4 : 3;
+			const reach = i === 0 && n === 2 ? 4 : 3;
 			poses.push({ angle, dx: math.cos(aim) * reach * ext, dy: math.sin(aim) * reach * ext });
 		}
 		setSwords(v.parts, poses);
@@ -870,7 +871,7 @@ export class WorldView {
 		// Boxing gloves (Champ Rico): the punching fist shoots out toward the aim and snaps back,
 		// left and right in turn, while the other one tucks in a little (a jab-cross).
 		if (v.parts.gloves) this.punchGloves(v);
-		// Pixel katanas (Three-Blade Ronin): the hand swords slash.
+		// Pixel katanas (Three-Blade Ronin, Flowing Blade): the hand swords slash.
 		if (v.skillAnim) {
 			v.skillAnim.t += dt;
 			if (v.skillAnim.t > (v.skillAnim.slot === 1 ? 0.65 : 1.55)) v.skillAnim = undefined;
