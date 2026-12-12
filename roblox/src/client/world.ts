@@ -11,47 +11,12 @@ import { buildGround, hasGround } from "./ground";
 import { buildArenaMap, buildDungeonMap, buildOpenWorld, swayGrass } from "./maps3d";
 import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
-import { enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, setWeaponTurn, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
+import { enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
 /** How long a basic attack's swing lasts (web SWING_TIME). */
 const SWING_TIME = 0.25;
 
 const ease = (v: number) => 1 - (1 - v) * (1 - v);
-/** How long a held melee weapon's swing lasts (a touch longer than the body's lunge, so it reads). */
-const WEAPON_SWING = 0.32;
-
-/** Wraps an angle into -pi..pi. */
-function wrap(a: number) {
-	while (a > math.pi) a -= 2 * math.pi;
-	while (a < -math.pi) a += 2 * math.pi;
-	return a;
-}
-
-/**
- * The turn of a hero's held weapon (radians, clockwise on screen): a melee weapon sways while idle or walking
- * and swings on an attack or cast (wind up back, cut through, hold, return); a ranged one points at the aim
- * and kicks up when it fires.
- */
-function weaponTurn(v: HeroView, walking: boolean, dt: number): number {
-	const dir = v.mirrored ? -1 : 1;
-	if (v.parts.ranged) {
-		const rest = v.parts.weapons[0]?.rest ?? 0;
-		const want = math.clamp(wrap(v.aim - rest), -2.6, 2.6);
-		const cur = v.wTurn ?? want;
-		const turned = cur + wrap(want - cur) * math.min(1, dt * 14);
-		v.wTurn = turned;
-		v.wKick = math.max(0, (v.wKick ?? 0) - dt * 5);
-		return turned - dir * 0.35 * (v.wKick ?? 0);
-	}
-	const sway = walking ? 0.12 * math.sin((v.walkT * math.pi) / WALK_FRAME_TIME) : 0.05 * math.sin(os.clock() * 2.2);
-	let cut = 0;
-	if ((v.wSwing ?? 0) > 0) {
-		v.wSwing = math.max(0, (v.wSwing ?? 0) - dt);
-		const t = 1 - (v.wSwing ?? 0) / WEAPON_SWING;
-		cut = t < 0.3 ? -0.7 * ease(t / 0.3) : t < 0.5 ? -0.7 + 1.9 * ease((t - 0.3) / 0.2) : t < 0.65 ? 1.2 : 1.2 * (1 - ease((t - 0.65) / 0.35));
-	}
-	return dir * (sway + cut);
-}
 
 export const toWorld = (x: number, y: number, h = 0) => new Vector3(x * S, h, y * S);
 
@@ -237,10 +202,6 @@ interface HeroView {
 	/** Drawn see-through: we or a teammate standing in tall grass (foes can't see them). */
 	faded?: boolean;
 	swing: number;
-	/** Held weapon (shared/weapons.ts): time left of a melee swing, a ranged weapon's kick, its smoothed turn. */
-	wSwing?: number;
-	wKick?: number;
-	wTurn?: number;
 	dashing: boolean;
 	dashFrom?: Vector2;
 	dashAge: number;
@@ -516,7 +477,6 @@ export class WorldView {
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
 			v.parts = poseParts(v.pic, look);
-			v.wTurn = undefined;
 			v.faded = undefined; // a fresh picture: fade it again if it should be
 		}
 		const scale = scaleOf(r, look);
@@ -549,11 +509,6 @@ export class WorldView {
 		// to the end (the web draws them from there); the hero on screen (ours too) is a moment behind.
 		const castX = r[P.x] as number;
 		const castY = (r[P.y] as number) - 5 * 1.5;
-		const anyCast = seqs[0][0] !== v.attackSeq || seqs[1][0] !== v.skillSeq || seqs[2][0] !== v.skill2Seq;
-		if (anyCast) {
-			v.wSwing = WEAPON_SWING;
-			v.wKick = 1;
-		}
 		if (seqs[0][0] !== v.attackSeq) {
 			v.swing = SWING_TIME;
 			this.fx.playAttack(id, v.drawn.X, chest, aim);
@@ -745,7 +700,6 @@ export class WorldView {
 			sx = 1 + 0.06 * land - 0.02 * air;
 			sy = 1 - 0.08 * land + 0.04 * air;
 		}
-		if (v.parts.weapons.size() > 0) setWeaponTurn(v.parts, weaponTurn(v, walking, dt));
 		// A basic attack: a small step into the hit (on the move the legs already carry the hero).
 		let push = 0;
 		if (v.swing > 0) {
