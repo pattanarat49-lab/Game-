@@ -582,10 +582,10 @@ export class WorldView {
 		track.add(this.snapT, pos);
 		if (hero === "gunbot" || hero === "gladiator") name.Visible = false; // a crowd of name tags would bury the squad (as on the web)
 		if (hero === "gladiator") {
-			// Agamemnon's gladiators are drawn at half a hero's size: a short thin bar and a small shadow to match.
-			bar.Size = new UDim2(0.3, 0, 0, 4);
-			bar.Position = new UDim2(0.35, 0, 0, 24);
-			ring.Size = new Vector3(0.05, PLAYER_RADIUS * S, PLAYER_RADIUS * S);
+			// Agamemnon's gladiators are drawn at 0.65 of a hero's size: a shorter, thinner bar and a smaller shadow to match.
+			bar.Size = new UDim2(0.4, 0, 0, 5);
+			bar.Position = new UDim2(0.3, 0, 0, 23);
+			ring.Size = new Vector3(0.05, PLAYER_RADIUS * 1.3 * S, PLAYER_RADIUS * 1.3 * S);
 		}
 		return { root, pic, mirrored: false, hero, look, scale: 1, info, hpFill: fill, name, ring, track, to: pos, drawn: pos, parts: poseParts(pic, look), size, aim: r[P.aim] as number, walkT: 0, walkStill: 0, swing: 0, dashing: false, dashAge: 0, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
 	}
