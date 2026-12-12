@@ -2319,8 +2319,6 @@ export const PVP_DAMAGE_SCALE = 0.6; // player-vs-player hits are softened so fi
  * hero-against-hero mode (user request 2026-10-06: Classic matches ended too fast). Monsters are not affected.
  */
 export const HERO_HIT_SCALE = 0.4;
-/** Every heal (skills, regen buffs, heal pads, totems...) on top of HERO_HIT_SCALE: 70% less healing (user request 2026-12-12). */
-export const HEAL_SCALE = 0.3;
 /** Everything a hero deals, to monsters and heroes alike: the PvP softening times HERO_HIT_SCALE (user request 2026-10-06). */
 export const HERO_DAMAGE_SCALE = PVP_DAMAGE_SCALE * HERO_HIT_SCALE;
 export const PVP_COUNTDOWN = 3;

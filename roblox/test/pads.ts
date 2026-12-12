@@ -47,6 +47,7 @@ for (const pad of m.pads!) {
   let flew = false;
   let maxLatch = 0;
   for (let i = 0; i < 60; i++) {
+    if (pad.kind === "heal") state.players.forEach((q) => { if (q !== p) q.stun = 1; }); // the bot must not push us off the pad
     if (pad.kind === "heal" && Math.hypot(p.x - pad.x, p.y - pad.y) < 4) sim.setInput("p1", idle);
     sim.update(1 / 30);
     if (p.latch > 0 && !flew) {
@@ -60,7 +61,7 @@ for (const pad of m.pads!) {
     check(flew && d < 12 && inBush(m, p.x, p.y), `jump pad at ${pad.x.toFixed(0)},${pad.y.toFixed(0)}: landed ${d.toFixed(1)} px from target, in grass`);
   } else {
     if (process.env.DEBUG) console.log(p.x, p.y, p.dead, p.hp);
-    check(p.hp > hp0 + p.maxHp * 0.03, // 2s on the pad: 0.2 x 0.4 x HEAL_SCALE 0.3 x 2 = 4.8%
+    check(p.hp > hp0 + p.maxHp * 0.03, // 2s on the pad: 0.06 x 0.4 x 2 = 4.8%
       `heal pad at ${pad.x.toFixed(0)},${pad.y.toFixed(0)}: hp ${hp0.toFixed(0)} -> ${p.hp.toFixed(0)} / ${p.maxHp}`);
   }
 }

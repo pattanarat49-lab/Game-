@@ -133,14 +133,14 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "HEAL",
 				"cd": "CD 9s",
 				"text": "Restores 20% HP to every ally nearby.",
-				"num": "Heals 6% HP"
+				"num": "Heals 20% HP"
 			},
 			{
 				"key": "E",
 				"name": "HEAL TOTEM",
 				"cd": "CD 14s",
 				"text": "A totem on the ground heals allies near it 2% HP every 0.5s for 5s.",
-				"num": "Heals 0.6% HP every 0.5s · Lasts 5s"
+				"num": "Heals 2% HP every 0.5s · Lasts 5s"
 			}
 		]
 	},
@@ -280,7 +280,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "GAIA SHELL",
 				"cd": "CD 14s",
 				"text": "Moss covers him for 5s; he takes half damage and heals 1.2% HP a second.",
-				"num": "Half damage taken · Heals 0.4% HP a second · Lasts 5s"
+				"num": "Half damage taken · Heals 1.2% HP a second · Lasts 5s"
 			}
 		]
 	},
@@ -357,7 +357,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "FLOWER FIELD",
 				"cd": "CD 13s",
 				"text": "A field of mana flowers around her for 4s: hurts foes and heals friends.",
-				"num": "Damage 7.5 every 0.5s, heals 0.9% every 0.5s, lasts 4s"
+				"num": "Damage 7.5 every 0.5s, heals 3% every 0.5s, lasts 4s"
 			}
 		]
 	},
@@ -441,7 +441,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "REGENERATION",
 				"cd": "CD 14s",
 				"text": "Regrows his wounds: heals 12%.",
-				"num": "Heals 3.6% HP"
+				"num": "Heals 12% HP"
 			}
 		]
 	},
@@ -833,7 +833,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "TENTACLE CARE",
 				"cd": "CD 9s",
 				"text": "Three wide tentacle slaps, then patches himself up 7%.",
-				"num": "Damage 35 x3 · Heals 2.1% HP"
+				"num": "Damage 35 x3 · Heals 7% HP"
 			}
 		]
 	},
@@ -1463,7 +1463,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "DEVOUR",
 				"cd": "CD 9s",
 				"text": "A mouth on the aimed spot swallows foes in for 2s, and he heals 3.2%.",
-				"num": "Damage 5.5 every 0.3s, lasts 2s · Heals 1% HP"
+				"num": "Damage 5.5 every 0.3s, lasts 2s · Heals 3.2% HP"
 			},
 			{
 				"key": "E",
@@ -1498,7 +1498,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "SUGAR RUSH",
 				"cd": "CD 12s",
 				"text": "Eats something sweet: heals 8% and runs 30% faster for 3s.",
-				"num": "Heals 2.4% HP · +30% speed for 3s"
+				"num": "Heals 8% HP · +30% speed for 3s"
 			}
 		]
 	},
@@ -1610,7 +1610,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "DEMON FORM",
 				"cd": "CD 14s",
 				"text": "Grows into her demon form: heals 1.6% a second, hits 20% harder, runs 15% faster for 5s.",
-				"num": "+20% damage, +15% speed, heals 0.5% a second for 5s"
+				"num": "+20% damage, +15% speed, heals 1.6% a second for 5s"
 			}
 		]
 	},
@@ -1883,14 +1883,14 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "GROWTH PILL",
 				"cd": "CD 12s",
 				"text": "Turns huge: 40% less damage taken and 30% harder hits for 5s, and heals 6%.",
-				"num": "+30% damage, -40% damage taken for 5s · Heals 1.8% HP"
+				"num": "+30% damage, -40% damage taken for 5s · Heals 6% HP"
 			},
 			{
 				"key": "E",
 				"name": "CHERRY CURE",
 				"cd": "CD 11s",
 				"text": "Heals himself and allies nearby 8%, and cherry petals keep healing for 3s.",
-				"num": "Heals 2.4% HP · Heals 0.4% every 0.5s, lasts 3s"
+				"num": "Heals 8% HP · Heals 1.2% every 0.5s, lasts 3s"
 			}
 		]
 	},
@@ -2331,7 +2331,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "SOUL REAP",
 				"cd": "CD 6s",
 				"text": "A full spin; every foe hit gives a soul (up to 5) and heals him 5%.",
-				"num": "Damage 17 · Heals 1.5% per foe hit · Up to 5 souls"
+				"num": "Damage 17 · Heals 5% per foe hit · Up to 5 souls"
 			},
 			{
 				"key": "E",
@@ -2359,7 +2359,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "GROW TREE",
 				"cd": "CD 6s",
 				"text": "Plants a tree that can't be destroyed and never goes away; standing near his trees heals him 1.2% HP a second for each.",
-				"num": "Heals 0.4% HP a second per tree"
+				"num": "Heals 1.2% HP a second per tree"
 			},
 			{
 				"key": "E",
@@ -2471,7 +2471,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "SOUL STEAL",
 				"cd": "CD 9s",
 				"text": "Pulls at the souls ahead, hurting and slowing them, and heals herself 2.4%.",
-				"num": "Damage 21, slow 2s · Heals 0.7% HP"
+				"num": "Damage 21, slow 2s · Heals 2.4% HP"
 			},
 			{
 				"key": "E",
@@ -2534,7 +2534,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"name": "SNACK",
 				"cd": "CD 10s",
 				"text": "Eat to heal 4% HP.",
-				"num": "Heals 1.2% HP"
+				"num": "Heals 4% HP"
 			}
 		]
 	},

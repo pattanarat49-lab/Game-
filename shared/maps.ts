@@ -66,7 +66,7 @@ export interface MapPad {
 /** How close (px) a hero's feet must be to a pad's centre to use it. */
 export const PAD_RADIUS = BLOCK * 0.8;
 /** Heal pad: share of max HP a second (before the hero-vs-hero heal scale). */
-export const HEAL_PAD_RATE = 0.2;
+export const HEAL_PAD_RATE = 0.06; // 0.2 cut by 70% (user request 2026-12-12)
 /** Jump pad flight time (seconds) and how high the hero rises (px, drawn only). */
 export const JUMP_TIME = 0.75;
 export const JUMP_HEIGHT = 46;

@@ -85,7 +85,6 @@ import {
   areaOf,
   CLASSIC_LIVES,
   HERO_HIT_SCALE,
-  HEAL_SCALE,
   HERO_DAMAGE_SCALE,
   CLASSIC_RESPAWN,
   DRAFT_BANS,
@@ -5186,9 +5185,9 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     return this.ring && this.state.phase === "fight";
   }
 
-  /** Heal a hero; healing is scaled down with damage (HERO_HIT_SCALE) in every mode so it keeps pace, then by HEAL_SCALE. */
+  /** Heal a hero; healing is scaled down with damage (HERO_HIT_SCALE) in every mode so it keeps pace. */
   private healBy(q: P, amount: number) {
-    q.hp = Math.min(q.maxHp, q.hp + amount * HERO_HIT_SCALE * HEAL_SCALE);
+    q.hp = Math.min(q.maxHp, q.hp + amount * HERO_HIT_SCALE);
   }
 
   /** `pierce`: goes straight through armour, shields and immortality (ZOLTRAAK). */
