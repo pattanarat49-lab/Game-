@@ -192,6 +192,18 @@ for (const [id, sprite] of Object.entries(HERO_SPRITES)) {
   });
   sprites[id].scale = 1; // pixel-grid heroes are drawn 1:1 in the web game
 }
+// Hero forms drawn from pixel grids, 1:1 like the heroes (GIANT FORM's titan, BAT FORM's bat).
+for (const [id, name] of [["titanform", "TITAN_FORM"], ["batform", "BAT_FORM"]]) {
+  const grid = (await load("art.ts"))[name]?.grid;
+  if (!grid || sprites[id]) continue;
+  const sprite = (await load("art.ts"))[name];
+  sprites[id] = runsOf(Math.max(...grid.map((r) => r.length)), grid.length, (x, y) => {
+    const ch = grid[y][x];
+    const col = ch && ch !== "." ? sprite.palette[ch] : undefined;
+    return col ? col.replace("#", "").toLowerCase() : undefined;
+  });
+  sprites[id].scale = 1;
+}
 // Monsters drawn from pixel grids: the Tutorial's straw dummies and Block Crafter's blocks.
 // Stored as "enemy:<kind>" with the web game's ENEMY_SCALE (no hero 1.5x on these).
 const ART = await load("art.ts");

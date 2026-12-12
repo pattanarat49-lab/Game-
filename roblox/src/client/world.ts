@@ -3,15 +3,15 @@
 // The game's 2D world (x right, y down, in pixels) maps to studs as (x * S, height, y * S).
 
 import { Workspace } from "@rbxts/services";
-import { areaOf, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
+import { areaOf, BIG_SCALE, CENTER_X, CENTER_Y, ENEMIES, heroOf, RING, ROCKS, WORLD_H, WORLD_W, PLAYER_RADIUS } from "shared/gen/game";
 import { BLOCK, ClassicMap, T_BUSH, T_CRATE, T_FENCE, T_FLOOR, T_WALL, T_WATER, inBush, seesInto } from "shared/gen/maps";
 import { royaleRadius } from "shared/gen/royale";
-import { B, E, FLAG, P, Row, Snapshot } from "shared/net";
+import { B, E, FLAG, P, Row, Snapshot, Z } from "shared/net";
 import { buildGround, hasGround } from "./ground";
 import { buildArenaMap, buildDungeonMap, buildOpenWorld, swayGrass } from "./maps3d";
 import type { DungeonMap, OpenMap } from "shared/gen/world";
 import { WebFx } from "./webfx";
-import { enemyBillboard, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
+import { enemyBillboard, hasSprite, heroBillboard, PoseParts, poseParts, S, setPose, spriteStuds, WALK_FRAME_TIME, WALK_POSES } from "./sprites";
 
 /** How long a basic attack's swing lasts (web SWING_TIME). */
 const SWING_TIME = 0.25;
@@ -105,6 +105,59 @@ function label(text: string, size: number, color = new Color3(1, 1, 1)): TextLab
 	return t;
 }
 
+/** Summons drawn bigger or smaller than their picture (the web's SUMMON_SCALE). */
+const SUMMON_SCALE: Record<string, number> = { flamedragon: 1.4, quad: 1.25, echo: 0.85 };
+
+/** The picture a hero is drawn with now, as the web game picks it (syncPlayers). */
+function lookOf(r: Row, disguisedAs?: Row): string {
+	if (disguisedAs) return disguisedAs[P.hero] as string;
+	const hero = r[P.hero] as string;
+	const def = heroOf(hero);
+	if (((r[P.titan] as number) ?? 0) > 0 && hasSprite("titanform")) return "titanform"; // GIANT FORM
+	const active2 = (r[P.active2] as number) ?? 0;
+	if (active2 > 0 && def.skill2?.kind === "bat" && hasSprite("batform")) return "batform"; // BAT FORM
+	if (active2 > 0 && hero === "gon" && hasSprite("gongrown")) return "gongrown"; // GROWN UP
+	return hero;
+}
+
+function scaleOf(r: Row, look: string): number {
+	const big = ((r[P.big] as number) ?? 0) > 0 ? BIG_SCALE : 1; // BIG LIGHT
+	if (look === "titanform") return 2.6 * big;
+	return (SUMMON_SCALE[look] ?? 1) * big;
+}
+
+/** VANISH: invisible to everyone else while it lasts. */
+function invisible(r: Row): boolean {
+	return ((r[P.flags] as number) & FLAG.dead) === 0 && ((r[P.active2] as number) ?? 0) > 0 && heroOf(r[P.hero] as string).skill2?.kind === "invis";
+}
+
+/** THE MAGICIAN: while he is a flock of doves, the hero himself is gone (for everyone). */
+function doveForm(r: Row): boolean {
+	return ((r[P.flags] as number) & (FLAG.dead | FLAG.barrier)) === FLAG.barrier && heroOf(r[P.hero] as string).skill2?.kind === "doves";
+}
+
+/** As the web's goneFromView: swallowed or possessing, in a domain we are not in, or in someone else's fog. */
+function goneFromView(snap: Snapshot, me: Row | undefined, r: Row): boolean {
+	const flags = r[P.flags] as number;
+	if ((flags & FLAG.dead) !== 0) return false;
+	if ((flags & FLAG.vanish) !== 0) return true;
+	const id = r[P.id] as string;
+	const owner = (r[P.owner] as string) ?? "";
+	const root = owner !== "" ? owner : id;
+	const mine = me !== undefined && ((me[P.domain] as number) ?? 0) > 0;
+	if (mine && id !== snap.you && root !== me![P.link]) return true;
+	if (!mine && ((r[P.domain] as number) ?? 0) > 0) return true;
+	const x = r[P.x] as number;
+	const y = r[P.y] as number;
+	for (const z of snap.zones) {
+		const kind = z[Z.kind] as string;
+		if (kind.sub(1, 8) !== "fxf:fog:") continue;
+		const fogOwner = kind.split(":")[3];
+		if (fogOwner !== snap.you && math.sqrt(((z[Z.x] as number) - x) ** 2 + ((z[Z.y] as number) - y) ** 2) <= (z[Z.radius] as number)) return true;
+	}
+	return false;
+}
+
 /** How see-through a hero hiding in tall grass is drawn for us and teammates (0 = solid). */
 const BUSH_FADE = 0.55;
 
@@ -128,6 +181,10 @@ interface HeroView {
 	pic: BillboardGui;
 	mirrored: boolean;
 	hero: string;
+	/** The picture drawn (the hero, or a form: GIANT FORM, BAT FORM, GROWN UP, the Trickster's disguise). */
+	look: string;
+	/** Drawn this much bigger (GIANT FORM 2.6x, BIG LIGHT 1.8x, a few summons). */
+	scale: number;
 	info: BillboardGui;
 	hpFill: Frame;
 	name: TextLabel;
@@ -345,14 +402,17 @@ export class WorldView {
 			// Classic / Royale: foes hiding in tall grass stay hidden unless we are close enough to see in.
 			const x = r[P.x] as number;
 			const y = r[P.y] as number;
-			const hidden = (flags & FLAG.vanish) !== 0 && !ally;
+			const isMe = id === snap.you;
+			// Gone from the map (swallowed, possessing, in a domain we are not in, in someone else's fog, VANISH,
+			// THE MAGICIAN's doves): as the web game, others don't see it; our own hero shows as a faint ghost.
+			const gone = goneFromView(snap, me, r) || invisible(r);
 			const bushHidden = !!map && !ally && me !== undefined && inBush(map, x, y) && !seesInto(map, me[P.x] as number, me[P.y] as number, x, y);
-			if (dead || hidden || bushHidden || (flags & FLAG.late) !== 0) continue;
+			if (dead || (gone && !isMe) || doveForm(r) || bushHidden || (flags & FLAG.late) !== 0) continue;
 			seen.add(id);
-			this.updateHero(id, r, ally, id === snap.you);
+			this.updateHero(id, r, ally, isMe, snap);
 			// We and our teammates in tall grass: see-through on our screens (foes don't see them at all).
 			const v = this.heroes.get(id);
-			if (v) setFaded(v, !!map && ally && inBush(map, x, y));
+			if (v) setFaded(v, (!!map && ally && inBush(map, x, y)) || gone);
 		}
 		for (const [id, v] of this.heroes) if (!seen.has(id)) {
 			v.root.Destroy();
@@ -395,25 +455,34 @@ export class WorldView {
 		}
 	}
 
-	private updateHero(id: string, r: Row, ally: boolean, mine: boolean) {
+	private updateHero(id: string, r: Row, ally: boolean, mine: boolean, snap: Snapshot) {
 		const hero = r[P.hero] as string;
 		const flags0 = r[P.flags] as number;
 		const aim = r[P.aim] as number;
 		const mirrored = math.cos(aim) < -0.05;
+		// The Trickster looks like one of our own side to us (his rivals); his own player sees the disguise too.
+		const dId = (r[P.disguise] as string) ?? "";
+		const disguisedAs = hero === "loki" && dId !== "" && (!ally || mine || r[P.owner] === snap.you) ? snap.players.find((q) => q[P.id] === dId) : undefined;
+		const look = lookOf(r, disguisedAs);
 		let v = this.heroes.get(id);
-		if (!v || v.hero !== hero) {
+		if (!v || v.hero !== hero || v.look !== look) {
 			v?.root.Destroy();
-			v = this.newHero(id, r, mine);
+			v = this.newHero(id, r, mine, look);
 			this.heroes.set(id, v);
 		}
 		if (v.mirrored !== mirrored) {
 			v.pic.Destroy();
-			v.pic = heroBillboard(hero, mirrored);
+			v.pic = heroBillboard(look, mirrored);
 			v.pic.Adornee = v.root;
 			v.pic.Parent = v.root;
 			v.mirrored = mirrored;
-			v.parts = poseParts(v.pic, hero);
+			v.parts = poseParts(v.pic, look);
 			v.faded = undefined; // a fresh picture: fade it again if it should be
+		}
+		const scale = scaleOf(r, look);
+		if (v.scale !== scale) {
+			v.scale = scale;
+			v.info.StudsOffset = new Vector3(0, v.size.Y * scale + 0.9, 0);
 		}
 		v.to = new Vector2(r[P.x] as number, r[P.y] as number);
 		v.track.add(this.snapT, v.to);
@@ -422,7 +491,7 @@ export class WorldView {
 		v.hpFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1);
 		v.hpFill.BackgroundColor3 = mine ? Color3.fromHex("4ade80") : ally ? Color3.fromHex("60a5fa") : Color3.fromHex("ef4444");
 		const stunned = (r[P.stun] as number) > 0;
-		v.name.Text = `${r[P.name]}${stunned ? "  ★" : ""}`;
+		v.name.Text = `${disguisedAs && !mine ? disguisedAs[P.name] : r[P.name]}${stunned ? "  ★" : ""}`;
 		if (math.abs(hp - v.lastHp) > 0.5) {
 			this.onHurt?.(v.drawn.X, v.drawn.Y, v.lastHp - hp, mine);
 			if (hp < v.lastHp) this.fx.playHit(v.drawn.X, v.drawn.Y - 10);
@@ -464,18 +533,18 @@ export class WorldView {
 		v.ring.Material = (flags & FLAG.barrier) !== 0 ? Enum.Material.Neon : Enum.Material.SmoothPlastic;
 	}
 
-	private newHero(id: string, r: Row, mine: boolean): HeroView {
+	private newHero(id: string, r: Row, mine: boolean, look: string): HeroView {
 		const hero = r[P.hero] as string;
 		const x = r[P.x] as number;
 		const y = r[P.y] as number;
 		const root = part({ Name: id, Size: new Vector3(0.2, 0.2, 0.2), Transparency: 1, Position: toWorld(x, y, 0) }, this.folder);
 		// A soft shadow at the feet, like the web game's.
 		const ring = part({ Shape: Enum.PartType.Cylinder, Size: new Vector3(0.05, PLAYER_RADIUS * 2 * S, PLAYER_RADIUS * 2 * S), CFrame: new CFrame(toWorld(x, y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2)), Color: new Color3(0, 0, 0), Material: Enum.Material.SmoothPlastic, Transparency: 0.6 }, root);
-		const pic = heroBillboard(hero, false);
+		const pic = heroBillboard(look, false);
 		pic.Adornee = root;
 		pic.Parent = root;
 		const info = new Instance("BillboardGui");
-		const size = spriteStuds(hero);
+		const size = spriteStuds(look);
 		info.Size = UDim2.fromOffset(120, 34);
 		info.StudsOffset = new Vector3(0, size.Y + 0.9, 0); // above the head on screen (the camera looks down)
 		info.StudsOffsetWorldSpace = new Vector3(0, 2.5, 0); // nearer the camera than effects, so names and HP bars stay on top (as on the web)
@@ -498,7 +567,8 @@ export class WorldView {
 		const pos = new Vector2(x, y);
 		const track = new Track();
 		track.add(this.snapT, pos);
-		return { root, pic, mirrored: false, hero, info, hpFill: fill, name, ring, track, to: pos, drawn: pos, parts: poseParts(pic, hero), size, aim: r[P.aim] as number, walkT: 0, walkStill: 0, swing: 0, dashing: false, dashAge: 0, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
+		if (hero === "gunbot" || hero === "gladiator") name.Visible = false; // a crowd of name tags would bury the squad (as on the web)
+		return { root, pic, mirrored: false, hero, look, scale: 1, info, hpFill: fill, name, ring, track, to: pos, drawn: pos, parts: poseParts(pic, look), size, aim: r[P.aim] as number, walkT: 0, walkStill: 0, swing: 0, dashing: false, dashAge: 0, lastHp: r[P.hp] as number, attackSeq: r[P.attackSeq] as number, skillSeq: r[P.skillSeq] as number, skill2Seq: r[P.skill2Seq] as number };
 	}
 
 	private newEnemy(r: Row): ThingView {
@@ -570,7 +640,7 @@ export class WorldView {
 		for (const [id, v] of this.heroes) {
 			const p = id === myId && mine ? mine : v.track.at(renderT);
 			this.animateHero(v, p, dt);
-			this.fx.heroAt(id, v.hero, v.drawn.X, v.drawn.Y, v.size.X / S, v.size.Y / S);
+			this.fx.heroAt(id, v.hero, v.drawn.X, v.drawn.Y, (v.size.X * v.scale) / S, (v.size.Y * v.scale) / S);
 		}
 		for (const [, v] of this.enemies) {
 			const p = this.currentPos(v);
@@ -618,7 +688,7 @@ export class WorldView {
 			v.walkFrame = frame;
 		}
 		// The hop: lands at the start of each step, squashes, springs off, highest mid-pass.
-		const px = v.size.Y / v.parts.h; // studs per picture pixel
+		const px = (v.size.Y * v.scale) / v.parts.h; // studs per picture pixel
 		let lift = 0;
 		let sx = 1;
 		let sy = 1;
@@ -643,8 +713,8 @@ export class WorldView {
 		// Lower on the screen = a touch nearer the camera, so it is drawn in front (as the web game sorts by y).
 		v.root.CFrame = new CFrame(toWorld(bx, by, math.max(0.45, p.Y * 0.002)) /* above the tall grass (max 0.3 high) */);
 		v.ring.CFrame = new CFrame(toWorld(p.X, p.Y, 0.03)).mul(CFrame.Angles(0, 0, math.pi / 2));
-		v.pic.Size = UDim2.fromScale(v.size.X * sx, v.size.Y * sy);
-		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy) / 2 + lift, 0);
+		v.pic.Size = UDim2.fromScale(v.size.X * sx * v.scale, v.size.Y * sy * v.scale);
+		v.pic.StudsOffset = new Vector3(0, (v.size.Y * sy * v.scale) / 2 + lift, 0);
 		// The dash burst, pointed the way the hero went.
 		if (v.dashFrom) {
 			v.dashAge += dt;

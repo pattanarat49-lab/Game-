@@ -616,6 +616,9 @@ interface BulletBrain {
   /** How hard `slow` slows (0..1), and seconds of no skills on hit. */
   slowPct?: number;
   silence?: number;
+  /** Combo shots: seconds the legs are tied (WOOD SPIKES), and knockback along the flight (times a normal one). */
+  root?: number;
+  knock?: number;
   /** Extra hit radius (big combo shots). */
   hitSize?: number;
   /** Wall bounces left (DIRECT VOLLEY). */
@@ -1725,7 +1728,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
   }
 
   /** Hit every foe for which `inside` says yes: damage, stun, slow, root, and a push away from (or pull toward) `from`. */
-  private fxArea(owner: string, inside: (x: number, y: number, r: number) => boolean, h: FxHit, from: { x: number; y: number }, dir?: number) {
+  private fxArea(owner: string, inside: (x: number, y: number, r: number) => boolean, h: FxHit, from: { x: number; y: number }, dir?: number, only?: string) {
     const s = this.state;
     const push = (x: number, y: number): [number, number] => (dir !== undefined ? [Math.cos(dir), Math.sin(dir)] : [x - from.x, y - from.y]);
     let hit = false;
@@ -1737,7 +1740,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     };
     s.enemies.forEach((e, eid) => {
       const def = ENEMIES[e.kind as EnemyKind];
-      if (!inside(e.x, e.y, this.er(e))) return;
+      if (only !== undefined ? only !== eid : !inside(e.x, e.y, this.er(e))) return;
       if (!def.block) charge();
       if (h.dmg) this.damageEnemy(eid, h.dmg, owner, h.ignoreArmor);
       if (!s.enemies.has(eid) || def.block) return;
@@ -1752,7 +1755,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     });
     if (!this.pvpLive()) return;
     s.players.forEach((v, vid) => {
-      if (v.dead || !this.isFoe(owner, vid) || !this.onBody(v, (bx, by) => inside(bx, by, this.pr(v)))) return;
+      if (v.dead || !this.isFoe(owner, vid) || (only !== undefined ? only !== `p:${vid}` : !this.onBody(v, (bx, by) => inside(bx, by, this.pr(v))))) return;
       charge();
       if (h.dmg) this.damagePlayer(vid, h.dmg * PVP_DAMAGE_SCALE, true, owner, false, h.ignoreArmor);
       if (v.dead) return;
@@ -1903,6 +1906,8 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           if (st.stun) b.stun = st.stun;
           if (st.slow) [b.slow, b.slowPct] = [st.slow, st.slowPct];
           if (st.silence) b.silence = st.silence;
+          if (st.root) b.root = st.root;
+          if (st.knock) b.knock = st.knock;
           if (st.home) [b.homing, b.age] = [true, 0];
           if (st.hitSize) b.hitSize = st.hitSize;
           if (st.bounce) b.bounces = st.bounce;
@@ -1963,7 +1968,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       case "lock": {
         const t = this.findTarget(id, p, st.range, true);
         if (!t) break;
-        this.fxArea(id, (x, y) => Math.hypot(x - t.x, y - t.y) < 1, st, { x: p.x, y: p.y });
+        this.fxArea(id, () => true, st, { x: p.x, y: p.y }, undefined, t.key); // exactly the locked foe
         this.fxLaneZone(id, st.look ?? "chain", st.color, p.x, p.y, Math.atan2(t.y - p.y, t.x - p.x), Math.hypot(t.x - p.x, t.y - p.y), 6, 0.5);
         if (st.drag) {
           // Dragged right up to the caster.
@@ -3552,6 +3557,9 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
         const bid = this.spawnBullet(`fxo:${sp.shape}:${sp.color}:${sp.size}` as BulletKind, b.x, b.y, a, sp.speed, { owner: brain.owner, damage: sp.dmg ?? 0, pierce: 0, life: sp.range / sp.speed });
         const nb = this.bulletBrains.get(bid)!;
         if (sp.stun) nb.stun = sp.stun;
+        if (sp.slow) [nb.slow, nb.slowPct] = [sp.slow, sp.slowPct];
+        if (sp.root) nb.root = sp.root;
+        if (sp.knock) nb.knock = sp.knock;
       }
     }
     this.removeBullet(id);
@@ -6247,6 +6255,8 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           if (brain.stun && !v.dead) v.stun = Math.max(v.stun, brain.stun); // POWER SHOT
           if (brain.slow && !v.dead) this.slowPlayer(v, brain.slow, brain.slowPct); // ice shards
           if (brain.silence && !v.dead) v.silence = Math.max(v.silence, brain.silence);
+          if (brain.root && !v.dead) v.root = Math.max(v.root, brain.root);
+          if (brain.knock && !v.dead) this.knockPlayer(vid, b.vx, b.vy, brain.knock);
           if (brain.ignite && !v.dead) this.igniteTarget(brain.owner ?? "", `p:${vid}`, brain.ignite, v.x, v.y);
           if (brain.carry && !v.dead) brain.carry.add(`p:${vid}`);
           if (brain.pierceLeft <= 0) this.endBullet(id);
@@ -6269,6 +6279,8 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           this.damageEnemy(eid, brain.pct ? e.maxHp * brain.pct * (def.boss ? 0.1 : 1) : brain.damage, brain.owner);
           if (brain.stun && !def.boss && s.enemies.has(eid)) e.stun = Math.max(e.stun, brain.stun);
           if (brain.slow && !def.block && s.enemies.has(eid)) e.slow = Math.max(e.slow, brain.slow);
+          if (brain.root && !def.boss && !def.block && s.enemies.has(eid)) e.root = Math.max(e.root, brain.root);
+          if (brain.knock && !def.boss && !def.block && s.enemies.has(eid)) this.knockEnemy(eid, b.vx, b.vy, brain.knock);
           if (brain.ignite && s.enemies.has(eid)) this.igniteTarget(brain.owner ?? "", eid, brain.ignite, e.x, e.y);
           if (brain.carry && !def.boss && !def.block && s.enemies.has(eid)) brain.carry.add(eid);
           if (brain.pierceLeft <= 0) this.endBullet(id);

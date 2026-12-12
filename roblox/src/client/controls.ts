@@ -6,7 +6,7 @@
 // a tap without dragging aims at the nearest foe (user request 2026-12-11).
 
 import { UserInputService, Workspace } from "@rbxts/services";
-import { chargeTimeOf, heroOf, isChargeSkill, placeRangeOf, PlayerInput, SkillDef } from "shared/gen/game";
+import { CHARGE_SLOW, chargeTimeOf, heroOf, isChargeSkill, placeRangeOf, PlayerInput, SkillDef } from "shared/gen/game";
 import { S } from "./sprites";
 
 const CAST_PULSE = 0.16; // seconds a released skill keeps "skill" true, so the server surely sees it
@@ -181,6 +181,14 @@ export class Controls {
 		const slot = this.holding();
 		const sk = slot ? this.skillOf(slot) : undefined;
 		return sk && isChargeSkill(sk) ? math.min(1, this.charge2 / chargeTimeOf(sk)) : 0;
+	}
+
+	/** How fast our hero walks while a charge skill is held (the skill's own chargeSlow, as the web client does): 1 when not charging. */
+	chargeSlow(): number {
+		if (this.chargeShare() <= 0) return 1;
+		const slot = this.holding();
+		const sk = slot ? this.skillOf(slot) : undefined;
+		return sk?.chargeSlow ?? CHARGE_SLOW;
 	}
 
 	read(): PlayerInput {

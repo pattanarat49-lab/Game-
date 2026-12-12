@@ -62,6 +62,8 @@ export const P = {
 	titan: 38, domain: 39, beam: 40, silence: 41, revive: 42,
 	// Rounds / KOs won (the web scoreboard's score).
 	score: 43,
+	// The Trickster's ILLUSION (whose hero he looks like) and who shares our domain (CURSED ARENA).
+	disguise: 44, link: 45,
 } as const;
 export const FLAG = { dead: 1, dashing: 2, ready: 4, vanish: 8, late: 16, barrier: 32, stand: 64 } as const;
 export const E = { id: 0, kind: 1, x: 2, y: 3, hp: 4, maxHp: 5, beamState: 6, beamAngle: 7, hitFlash: 8, stun: 9 } as const;

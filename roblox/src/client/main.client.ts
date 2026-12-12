@@ -374,7 +374,7 @@ RunService.RenderStepped.Connect((dt) => {
 		input.shoot = input.skill = input.skill2 = false;
 	}
 	const meRow = last?.players.find((r) => r[P.id] === last!.you);
-	const mine = last && meRow ? predictor.step(math.min(dt, 0.1), input, meRow, last, controls.chargeShare() > 0) : undefined;
+	const mine = last && meRow ? predictor.step(math.min(dt, 0.1), input, meRow, last, controls.chargeSlow()) : undefined;
 	const renderT = os.clock() + (clockOffset ?? 0) - INTERP_DELAY;
 
 	// Camera: straight down on our hero, seeing as much of the stage as the web game does
