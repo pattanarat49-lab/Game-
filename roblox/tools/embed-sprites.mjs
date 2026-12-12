@@ -166,6 +166,8 @@ const { HERO_ART_DATA } = await load("heroArt.data.ts");
 const { HERO_SPRITES } = await load("art.ts");
 const layoutSrc = fs.readFileSync(path.join(CLIENT, "heroArt.ts"), "utf8");
 
+/** Small summons drawn at a smaller scale that would lose their faces if shrunk to the usual pixel size. */
+const KEEP_DETAIL = new Set(["gladiator"]);
 const sprites = {};
 for (const [id, views] of Object.entries(HERO_ART_DATA)) {
   const url = views.south;
@@ -174,7 +176,8 @@ for (const [id, views] of Object.entries(HERO_ART_DATA)) {
   const m = layoutSrc.match(new RegExp(`\\n  ${id}: \\{ scale: ([0-9./ ]+), originY: ([0-9.]+) \\}`));
   const scale = m ? Function(`return ${m[1]}`)() : 2 / 3;
   // Pictures drawn finer than the usual 2/3 scale are shrunk to the usual pixel size (nearest pixel).
-  const k = Math.min(1, scale / (2 / 3));
+  // KEEP_DETAIL pictures are drawn small on purpose and keep every pixel (the gladiators' faces).
+  const k = KEEP_DETAIL.has(id) ? 1 : Math.min(1, scale / (2 / 3));
   const w = Math.max(1, Math.round(png.width * k)), h = Math.max(1, Math.round(png.height * k));
   sprites[id] = runsOf(w, h, (x, y) => {
     const [r, g, b, a] = png.rgba(Math.min(png.width - 1, Math.floor((x + 0.5) / k)), Math.min(png.height - 1, Math.floor((y + 0.5) / k)));
