@@ -27,10 +27,7 @@ export const SUPER_SPIN_PRODUCT: number = 3744871290;
 /** The chance of a blue-star hero (else a 5-star). */
 export const SUPER_BLUE_CHANCE = 0.1;
 
-/** What a normal spin, the starter offer or the shop can give: everything but blue-star heroes. */
+/** What a normal spin (duplicates allowed), the starter offer or the shop can give: everything but blue-star heroes. */
 export const normalHeroes = () => HERO_IDS.filter((h) => !isBlue(h));
-/** What a SUPER SPIN can give from the heroes not owned yet: 5-star ones and blue-star ones. */
-export const superPools = (owned: readonly string[]) => {
-	const left = HERO_IDS.filter((h) => !owned.includes(h));
-	return { five: left.filter((h) => tierOf(h) === 5), blue: left.filter((h) => isBlue(h)) };
-};
+/** What a SUPER SPIN can give: every 5-star and blue-star hero (owned ones too: duplicates allowed, user 2026-12-13). */
+export const superPools = () => ({ five: HERO_IDS.filter((h) => tierOf(h) === 5), blue: HERO_IDS.filter((h) => isBlue(h)) });

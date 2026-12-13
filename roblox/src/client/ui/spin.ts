@@ -25,6 +25,8 @@ export interface SpinActions {
 	blocked?: () => string | undefined;
 	/** A SUPER SPIN: its own caption, and fixed odds instead of counting the pool. */
 	title?: string;
+	/** Heroes owned now: a spin landing on one shows DUPLICATE instead of NEW!. */
+	owned?: () => string[];
 	/** Shown under SPIN instead of SPINS LEFT (a SUPER SPIN's price). */
 	costText?: string;
 	odds?: () => { tier: number; pct: number }[];
@@ -77,6 +79,7 @@ export class SpinScreen {
 	private starsEl: TextLabel;
 	private tierEl: TextLabel;
 	private newEl: TextLabel;
+	private ownedBefore: string[] = [];
 	private desc: TextLabel;
 	private spinBtn: TextButton;
 	private equipBtn: TextButton;
@@ -207,6 +210,7 @@ export class SpinScreen {
 		const my = ++this.token;
 		this.clearFx();
 		this.newEl.Visible = false;
+		this.ownedBefore = this.act.owned?.() ?? [];
 		this.caption.Text = "SPINNING...";
 		this.refreshButtons();
 		this.act.roll((hero, err) => {
@@ -275,9 +279,14 @@ export class SpinScreen {
 		this.token++;
 		this.caption.Text = "YOU GOT";
 		this.showHero(id);
+		const dup = this.ownedBefore.includes(id);
+		this.newEl.Text = dup ? "DUPLICATE" : "NEW!";
+		this.newEl.BackgroundColor3 = hex(dup ? "#6a6a80" : "#ff5a6a");
+		this.newEl.TextColor3 = hex(dup ? "#ffffff" : "#1a0f14");
+		const w = dup ? 150 : 92;
 		this.newEl.Visible = true;
 		this.newEl.Size = UDim2.fromOffset(0, 0);
-		TweenService.Create(this.newEl, new TweenInfo(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size: UDim2.fromOffset(92, 30) }).Play();
+		TweenService.Create(this.newEl, new TweenInfo(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size: UDim2.fromOffset(w, 30) }).Play();
 		this.heroPop.Scale = 0.6;
 		TweenService.Create(this.heroPop, new TweenInfo(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale: 1 }).Play();
 		this.lightShow(id, false);

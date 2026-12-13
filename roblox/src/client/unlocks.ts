@@ -25,13 +25,15 @@ export const unlocks = {
 		const owned = ids("owned");
 		return owned.size() > 0 && !owned.includes(id);
 	},
-	/** Heroes a spin (or the MARKET) can still give: not blue-star ones. */
+	/** Heroes still locked that the MARKET sells: not blue-star ones. */
 	pool: () => {
 		const owned = ids("owned");
 		return normalHeroes().filter((h) => !owned.includes(h));
 	},
-	/** Heroes a SUPER SPIN can still give: 5-star and blue-star ones. */
-	superPools: () => superPools(ids("owned")),
+	/** Heroes a normal spin can give (duplicates allowed): every hero but blue-star ones. */
+	spinPool: () => normalHeroes(),
+	/** Heroes a SUPER SPIN can give (duplicates allowed): 5-star and blue-star ones. */
+	superPools: () => superPools(),
 	changed: (f: () => void) => {
 		for (const a of ["owned", "spins", "offer", "unlocks"]) player.GetAttributeChangedSignal(a).Connect(f);
 	},

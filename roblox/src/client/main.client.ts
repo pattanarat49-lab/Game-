@@ -68,8 +68,6 @@ task.spawn(() => {
 const superBlocked = (): string | undefined => {
 	if (SUPER_SPIN_PRODUCT === 0) return "SUPER SPIN is coming soon!";
 	if (paidRandomOk === false) return "SUPER SPIN is not available for your account.";
-	const { five, blue } = unlocks.superPools();
-	if (five.size() === 0 && blue.size() === 0) return "You already have every 5-star and blue-star hero!";
 	return undefined;
 };
 const home = new Home(playerGui, {
@@ -89,7 +87,8 @@ const home = new Home(playerGui, {
 	locked: (id) => unlocks.locked(id),
 	spin: {
 		spins: () => unlocks.spins(),
-		pool: () => unlocks.pool(),
+		pool: () => unlocks.spinPool(),
+		owned: () => unlocks.owned(),
 		fav: () => menu.fav(),
 		equip: (id) => {
 			saved.fav = id;
@@ -116,14 +115,12 @@ const home = new Home(playerGui, {
 			const { five, blue } = unlocks.superPools();
 			return [...five, ...blue];
 		},
-		odds: () => {
-			const { five, blue } = unlocks.superPools();
-			const pb = blue.size() === 0 ? 0 : five.size() === 0 ? 100 : SUPER_BLUE_CHANCE * 100;
-			return [
-				{ tier: 6, pct: pb },
-				{ tier: 5, pct: five.size() === 0 && blue.size() === 0 ? 0 : 100 - pb },
-			];
-		},
+		odds: () => [
+			{ tier: 6, pct: SUPER_BLUE_CHANCE * 100 },
+			{ tier: 5, pct: 100 - SUPER_BLUE_CHANCE * 100 },
+		],
+		owned: () => unlocks.owned(),
+
 		fav: () => menu.fav(),
 		equip: (id) => {
 			saved.fav = id;

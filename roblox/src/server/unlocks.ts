@@ -159,13 +159,13 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 			reply("spun", { error: "Still loading your heroes. Try again in a moment." });
 			return true;
 		}
-		const left = normalHeroes().filter((h) => !d.owned.includes(h));
+		// Any hero but blue-star ones, owned or not (a duplicate is allowed; user 2026-12-13).
+		const all = normalHeroes();
 		if (d.spins <= 0) reply("spun", { error: "No spins left. Win a game to get one!" });
-		else if (left.size() === 0) reply("spun", { error: "You already have every hero!" });
 		else {
-			const hero = left[math.random(0, left.size() - 1)];
+			const hero = all[math.random(0, all.size() - 1)];
 			d.spins -= 1;
-			d.owned.push(hero);
+			if (!d.owned.includes(hero)) d.owned.push(hero);
 			publish(p);
 			save(p);
 			reply("spun", { hero });
@@ -194,11 +194,9 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 	if (kind === "superspin") {
 		// SUPER SPIN = a Robux purchase: check, then show Roblox's purchase prompt; the hero comes with the receipt.
 		const d = data.get(p);
-		const { five, blue } = d ? superPools(d.owned) : { five: [], blue: [] };
 		if (!d) reply("spun", { error: "Still loading your heroes. Try again in a moment." });
 		else if (unreadable.has(p)) reply("spun", { error: "Your heroes could not be loaded, so nothing can be bought right now." });
 		else if (SUPER_SPIN_PRODUCT === 0) reply("spun", { error: "SUPER SPIN is coming soon!" });
-		else if (five.size() === 0 && blue.size() === 0) reply("spun", { error: "You already have every 5-star and blue-star hero!" });
 		else if (!paidRandomAllowed(p)) reply("spun", { error: "SUPER SPIN is not available for your account." });
 		else MarketplaceService.PromptProductPurchase(p, SUPER_SPIN_PRODUCT);
 		return true;
@@ -213,11 +211,10 @@ function paidRandomAllowed(p: Player): boolean {
 	return (info as unknown as { ArePaidRandomItemsRestricted?: boolean }).ArePaidRandomItemsRestricted !== true;
 }
 
-/** The SUPER SPIN draw: 10% blue-star, else 5-star (if one side is empty, the other). */
-function superDraw(owned: readonly string[]): string | undefined {
-	const { five, blue } = superPools(owned);
-	if (five.size() === 0 && blue.size() === 0) return undefined;
-	const pool = blue.size() > 0 && (five.size() === 0 || math.random() < SUPER_BLUE_CHANCE) ? blue : five;
+/** The SUPER SPIN draw: 10% blue-star, else 5-star; owned heroes can come again. */
+function superDraw(): string {
+	const { five, blue } = superPools();
+	const pool = five.size() === 0 || math.random() < SUPER_BLUE_CHANCE ? blue : five;
 	return pool[math.random(0, pool.size() - 1)];
 }
 
@@ -233,7 +230,7 @@ function saveNow(p: Player, d: Unlocks): boolean {
 	return false;
 }
 
-/** Robux purchases: a SUPER SPIN unlocks a 5-star or blue-star hero (or gives 10 spins if none are left). */
+/** Robux purchases: a SUPER SPIN gives a 5-star or blue-star hero (maybe one already owned). */
 let reply = (_p: Player, _kind: string, _data: unknown) => {};
 export function setPurchaseReply(f: (p: Player, kind: string, data: unknown) => void) {
 	reply = f;
@@ -244,10 +241,9 @@ MarketplaceService.ProcessReceipt = (info) => {
 	const d = p ? data.get(p) : undefined;
 	if (!p || !d || unreadable.has(p)) return Enum.ProductPurchaseDecision.NotProcessedYet; // granted on their next visit
 	if (d.receipts?.includes(info.PurchaseId)) return Enum.ProductPurchaseDecision.PurchaseGranted;
-	const hero = superDraw(d.owned);
+	const hero = superDraw();
 	const before = { owned: [...d.owned], spins: d.spins, receipts: d.receipts };
-	if (hero !== undefined) d.owned.push(hero);
-	else d.spins += 10;
+	if (!d.owned.includes(hero)) d.owned.push(hero);
 	d.receipts = [...(d.receipts ?? []), info.PurchaseId].filter((_, i, all) => i >= all.size() - 30);
 	if (!saveNow(p, d)) {
 		d.owned = before.owned;
@@ -256,7 +252,7 @@ MarketplaceService.ProcessReceipt = (info) => {
 		return Enum.ProductPurchaseDecision.NotProcessedYet;
 	}
 	publish(p);
-	reply(p, "spun", hero !== undefined ? { hero } : { error: "You had every 5-star and blue-star hero, so you got 10 spins instead." });
+	reply(p, "spun", { hero });
 	return Enum.ProductPurchaseDecision.PurchaseGranted;
 };
 

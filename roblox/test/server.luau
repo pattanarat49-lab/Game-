@@ -228,20 +228,24 @@ remote.OnServerEvent:Fire(dave, "starters", { doffer[1], doffer[2], doffer[3] })
 local spins0 = dave:GetAttribute("spins")
 remote.OnServerEvent:Fire(dave, "spin")
 local got = sent[dave][#sent[dave]].data.hero
-assert(got and got ~= doffer[1] and got ~= doffer[2] and got ~= doffer[3], "spin gave nothing new")
+assert(got and not T.require(T.shared.market).isBlue(got), "spin gave nothing or a blue-star hero")
 assert(dave:GetAttribute("spins") == spins0 - 1, "spin not spent")
-assert(#string.split(dave:GetAttribute("owned"), ",") == 4, "spun hero not owned")
+assert(table.find(string.split(dave:GetAttribute("owned"), ","), got), "spun hero not owned")
+-- Spins may land on owned heroes (duplicates allowed): the owned list never repeats one.
+local seen = {}
+for _, h in string.split(dave:GetAttribute("owned"), ",") do assert(not seen[h], "owned twice: " .. h); seen[h] = true end
 -- MARKET: buy a chosen locked hero with spins (price by stars); owned or too dear is refused.
 local ownedNow = string.split(dave:GetAttribute("owned"), ",")
 remote.OnServerEvent:Fire(dave, "buy", ownedNow[1])
 assert(sent[dave][#sent[dave]].kind == "bought" and sent[dave][#sent[dave]].data.error, "bought a hero already owned")
-local want = doffer[6]
+local want
+for _, h in doffer do if not table.find(string.split(dave:GetAttribute("owned"), ","), h) and T.require(T.shared.market).priceOf(h) <= dave:GetAttribute("spins") then want = h break end end
 local spins1 = dave:GetAttribute("spins")
 remote.OnServerEvent:Fire(dave, "buy", want)
 local b = sent[dave][#sent[dave]]
 assert(b.kind == "bought" and b.data.hero == want, "market buy failed: " .. tostring(b.data.error))
 assert(dave:GetAttribute("spins") < spins1, "market buy cost nothing")
-assert(#string.split(dave:GetAttribute("owned"), ",") == 5, "bought hero not owned")
+assert(table.find(string.split(dave:GetAttribute("owned"), ","), want), "bought hero not owned")
 remote.OnServerEvent:Fire(carol, "buy", offer[6])
 assert(sent[carol][#sent[carol]].data.error, "carol bought with no spins")
 -- SUPER SPIN: 10 spins for a 5-star or blue-star hero; blue-star heroes never in the starter offer.
@@ -264,18 +268,20 @@ assert(R({ ProductId = 777, PlayerId = 6, PurchaseId = "p1" }) == Enum.ProductPu
 local sp = sent[erin][#sent[erin]]
 assert(sp.kind == "spun" and sp.data.hero, "super spin failed: " .. tostring(sp.data.error))
 assert(market.tierOf(sp.data.hero) >= 5, "super spin gave less than 5 stars: " .. sp.data.hero)
-assert(#string.split(erin:GetAttribute("owned"), ",") == n0 + 1, "super spin hero not owned")
+assert(table.find(string.split(erin:GetAttribute("owned"), ","), sp.data.hero), "super spin hero not owned")
 -- The same receipt again gives nothing more.
 assert(R({ ProductId = 777, PlayerId = 6, PurchaseId = "p1" }) == Enum.ProductPurchaseDecision.PurchaseGranted, "repeat receipt refused")
-assert(#string.split(erin:GetAttribute("owned"), ",") == n0 + 1, "repeat receipt granted twice")
+local n1 = #string.split(erin:GetAttribute("owned"), ",")
+assert(sent[erin][#sent[erin]] == sp, "repeat receipt granted twice")
 -- Blue odds ~10%: many receipts on a fresh copy of the pools.
 local blue = 0
 for i = 1, 400 do
 	R({ ProductId = 777, PlayerId = 6, PurchaseId = "q" .. i })
 	local h = sent[erin][#sent[erin]].data.hero
-	if h and market.isBlue(h) then blue += 1 end
-	if not h then break end
+	assert(h and market.tierOf(h) >= 5, "super spin gave nothing or less than 5 stars")
+	if market.isBlue(h) then blue += 1 end
 end
+assert(blue >= 20 and blue <= 70, "blue-star odds far from 10%: " .. blue .. "/400")
 -- Restricted players are never prompted.
 local rex = player(7, "Rex")
 S.Players.PlayerAdded:Fire(rex)
@@ -284,7 +290,7 @@ local roffer = string.split(rex:GetAttribute("offer"), ",")
 remote.OnServerEvent:Fire(rex, "starters", { roffer[1], roffer[2], roffer[3] })
 remote.OnServerEvent:Fire(rex, "superspin")
 assert(#prompted == 1 and sent[rex][#sent[rex]].data.error, "restricted player was offered a paid random item")
-print("super spin: blue-star draws", blue, "until the pools ran out")
+print("super spin: blue-star draws", blue, "of 400")
 print("super spin: erin got", sp.data.hero, "tier", market.tierOf(sp.data.hero))
 print("market: dave bought", want, "spins", spins1, "->", dave:GetAttribute("spins"))
 S.RunService.IsStudio = function() return false end
