@@ -87,6 +87,7 @@ type BaseHeroId =
   | "echo"
   | "raptor"
   | "kaidodragon"
+  | "joyboygiant"
   | "zenitsu"
   | "pawn"
   | "queen"
@@ -755,7 +756,7 @@ const BASE_HEROES: Record<BaseHeroId, HeroDef> = {
   joyboy: {
     name: "Rubber Pirate",
     role: "Rubber brawler",
-    blurb: "1.5x HP. Stretchy punches reach further. FIST BARRAGE fires a storm of fists down a medium-range lane, smashing shots in it. STRETCH PUNCH (E): the arm shoots out fast; anyone the fist hits is stunned for 1s, then it snaps back.",
+    blurb: "1.5x HP. Stretchy punches reach further. FIST BARRAGE fires a storm of fists down a medium-range lane, smashing shots in it. RUBBER GIANT (E): puffs up into a bigger rubber giant for 10s with heavier, longer punches that knock foes back.",
     stars: 4,
     maxHp: 180,
     speed: 110,
@@ -769,8 +770,9 @@ const BASE_HEROES: Record<BaseHeroId, HeroDef> = {
     pierce: 0,
     // FIST BARRAGE: `damage` per hit, every 0.1s for `duration`, in a lane `radius` long and `width` wide.
     skill: { kind: "gatling", name: "FIST BARRAGE", cooldown: 6, damage: 28, radius: 110, width: 40, duration: 1 },
-    // STRETCH PUNCH: a fast stretching punch that stuns for 1s, then snaps back.
-    skill2: { kind: "rubberpunch", name: "STRETCH PUNCH", cooldown: 10, damage: 40, radius: 0, duration: 3 },
+    // RUBBER GIANT (user request 2026-12-13, replaced STRETCH PUNCH): turns into the joyboygiant form for 10s.
+    skill2: { kind: "dragonform", name: "RUBBER GIANT", cooldown: 15, damage: 0, radius: 0, duration: 10, form: "joyboygiant",
+      desc: "puffs up into a bigger rubber giant for 10s: punches hit 1.5x harder, reach further and knock foes back; FIST BARRAGE hits 1.5x harder and further. The cooldown starts once he turns back." },
   },
   rick: {
     name: "Mad Scientist",
@@ -1658,6 +1660,27 @@ const BASE_HEROES: Record<BaseHeroId, HeroDef> = {
     ramBody: { len: 96, half: 20 },
     skill: { kind: "passive", name: "DRAGON", cooldown: 1, damage: 0, radius: 0 },
   },
+  joyboygiant: {
+    // The Rubber Pirate's RUBBER GIANT form (user request 2026-12-13, from the user's picture): a bit bigger,
+    // puffed-up arms, heavier punches that knock foes back. FIST BARRAGE still works; E is spent until he turns back.
+    name: "Rubber Giant",
+    role: "Giant form",
+    blurb: "",
+    stars: 4,
+    formOf: "joyboy",
+    maxHp: 180, // the same as the Rubber Pirate (set again below)
+    speed: 110,
+    attack: "punch",
+    attackCooldown: 0.4,
+    damage: 45, // 1.5x his normal punch
+    range: 42,
+    arc: 1.4,
+    aoe: 0,
+    shotSpeed: 0,
+    pierce: 0,
+    knock: 1.5,
+    skill: { kind: "gatling", name: "FIST BARRAGE", cooldown: 6, damage: 28, radius: 110, width: 40, duration: 1 }, // set again below
+  },
 };
 
 export const HEROES: Record<HeroId, HeroDef> = { ...BASE_HEROES, ...newHeroDefs() };
@@ -1690,6 +1713,9 @@ HEROES.kaidodragon.maxHp = HEROES.kaido.maxHp;
 HEROES.kaidodragon.ram = HEROES.kaido.damage * 2.5;
 HEROES.kaidodragon.speed = (HERO_WALK / MOVE_SCALE) * 2;
 HEROES.kaidodragon.skill2 = HEROES.kaido.skill2;
+// RUBBER GIANT: same HP as the Rubber Pirate, a stronger and longer FIST BARRAGE.
+HEROES.joyboygiant.maxHp = HEROES.joyboy.maxHp;
+HEROES.joyboygiant.skill = { ...HEROES.joyboy.skill, damage: HEROES.joyboy.skill.damage * 1.5, radius: HEROES.joyboy.skill.radius * 1.3, width: (HEROES.joyboy.skill.width ?? 40) * 1.3 };
 
 /**
  * Pickable heroes, ranked by how strong they are in the PvP Arena: weakest first, strongest last.

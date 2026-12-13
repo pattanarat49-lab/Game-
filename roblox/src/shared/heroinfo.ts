@@ -2895,10 +2895,10 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 			},
 			{
 				"key": "E",
-				"name": "STRETCH PUNCH",
-				"cd": "CD 10s",
-				"text": "The arm shoots out fast; anyone the fist hits is stunned for 1s, then it snaps back.",
-				"num": "Damage 12 · Stun 1s"
+				"name": "RUBBER GIANT",
+				"cd": "CD 15s",
+				"text": "Puffs up into a bigger rubber giant for 10s: punches hit 1.5x harder, reach further and knock foes back; FIST BARRAGE hits 1.5x harder and further. The cooldown starts once he turns back.",
+				"num": "Giant for 10s"
 			}
 		]
 	},

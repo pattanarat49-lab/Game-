@@ -3671,7 +3671,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
         p.maxHp = this.maxHpOf(id, skill.form);
         p.hp = Math.max(1, Math.round(p.maxHp * share));
         p.buff = skill.duration ?? 12;
-        p.skillCooldown = 0.5;
+        if (skill === hero.skill) p.skillCooldown = 0.5; // cast from E (RUBBER GIANT): Q keeps its own cooldown
         brain.attackTimer = 0;
         break;
       }
@@ -4773,7 +4773,10 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     p.hp = p.dead ? 0 : Math.max(1, Math.min(p.maxHp, Math.round(back)));
     if (brain) brain.formHp = undefined;
     p.buff = 0;
-    p.skillCooldown = heroOf(base).skill.cooldown;
+    // The form skill's cooldown starts now (E for RUBBER GIANT, Q for the others).
+    const back2 = heroOf(base).skill2;
+    if (back2?.kind === "dragonform") p.skill2Cooldown = back2.cooldown;
+    else p.skillCooldown = heroOf(base).skill.cooldown;
   }
 
   /** MITOSIS: every copy of the Echo Mite (the real one too) splits in two, each half keeping half its HP. */
