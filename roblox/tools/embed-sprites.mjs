@@ -167,7 +167,7 @@ const { HERO_SPRITES } = await load("art.ts");
 const layoutSrc = fs.readFileSync(path.join(CLIENT, "heroArt.ts"), "utf8");
 
 /** Small summons drawn at a smaller scale that would lose their faces if shrunk to the usual pixel size. */
-const KEEP_DETAIL = new Set(["gladiator", "joyboy", "joyboygiant"]);
+const KEEP_DETAIL = new Set(["gladiator", "joyboy", "joyboygiant", "piarre"]);
 const sprites = {};
 for (const [id, views] of Object.entries(HERO_ART_DATA)) {
   const url = views.south;

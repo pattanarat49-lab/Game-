@@ -32,7 +32,7 @@ const LAYOUT: Record<string, ArtLayout> = {
   poseidon: { scale: 0.45, originY: 0.97 }, // the picture is drawn finer (65px tall)
   penblade: { scale: 0.5, originY: 0.97 }, // 56px tall
   souji: { scale: 0.55, originY: 0.97 }, // 51px tall
-  piarre: { scale: 0.9, originY: 0.97 }, // 31px tall, big chunky pixels
+  piarre: { scale: 0.52, originY: 0.97 }, // the user's boxer picture as is (43px tall with the hair, 2026-12-13)
   ripper: { scale: 0.56, originY: 0.97 }, // 50px tall
   joyboy: { scale: 0.35, originY: 0.97 }, // the user's picture as is (61px tall, 2026-12-13)
   joyboygiant: { scale: 0.4, originY: 0.97 }, // RUBBER GIANT form picture (90x77 with smoke), a bit bigger than him

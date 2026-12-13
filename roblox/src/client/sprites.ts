@@ -294,6 +294,11 @@ const GLOVES: Record<string, [[number, number, number][], [number, number, numbe
 		[[19, 4, 7], [20, 3, 8], [21, 2, 9], [22, 2, 9], [23, 2, 8], [24, 3, 8], [25, 3, 7]],
 		[[18, 17, 21], [19, 17, 22], [20, 16, 22], [21, 16, 22], [22, 16, 22], [23, 16, 21], [24, 16, 21], [25, 16, 19]],
 	],
+	// Champ Piaare: the user's boxer picture (2026-12-13), red gloves up in guard.
+	piarre: [
+		[[22, 13, 18], [23, 12, 19], [24, 12, 19], [25, 12, 19], [26, 11, 19], [27, 12, 19], [28, 13, 18]],
+		[[22, 21, 25], [23, 20, 26], [24, 20, 26], [25, 20, 26], [26, 20, 26], [27, 20, 26], [28, 21, 25]],
+	],
 };
 /** The colours of the arm shown when a glove leaves its place (skin and its outline). */
 const ARM_SKIN = Color3.fromHex("e9a684");

@@ -746,7 +746,7 @@ export class WorldView {
 		}
 		if (ext === 0 && v.parts.punch[0] === Vector2.zero && v.parts.punch[1] === Vector2.zero) return;
 		const dir = new Vector2(math.cos(v.aim), math.sin(v.aim) * 0.75);
-		const reach = 9; // picture pixels
+		const reach = v.look === "piarre" ? 13 : 9; // picture pixels (Champ Piaare: long-reach boxer, finer picture)
 		const hand = v.attackSeq % 2; // which glove punches: left and right in turn
 		const offsets = [Vector2.zero, Vector2.zero];
 		if (ext !== 0) {
