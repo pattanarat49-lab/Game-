@@ -28,6 +28,8 @@ pcall(() => StarterGui.SetCoreGuiEnabled(Enum.CoreGuiType.Health, false));
 const send = (kind: string, data?: unknown) => remote.FireServer(kind, data);
 /** SPIN: waiting for the server's "spun" answer. */
 let spinReply: ((hero: string | undefined, why?: string) => void) | undefined;
+/** MARKET: waiting for the server's "bought" answer. */
+let buyReply: ((hero: string | undefined, why?: string) => void) | undefined;
 
 let world: WorldView | undefined;
 let last: Snapshot | undefined;
@@ -88,6 +90,26 @@ const home = new Home(playerGui, {
 				if (spinReply === mine) {
 					spinReply = undefined;
 					mine(undefined, "The spin timed out. Try again.");
+				}
+			});
+		},
+	},
+	market: {
+		spins: () => unlocks.spins(),
+		pool: () => unlocks.pool(),
+		fav: () => menu.fav(),
+		equip: (id) => {
+			saved.fav = id;
+			sendPrefs();
+		},
+		buy: (id, done) => {
+			buyReply = done;
+			send("buy", id);
+			const mine = done;
+			task.delay(8, () => {
+				if (buyReply === mine) {
+					buyReply = undefined;
+					mine(undefined, "The purchase timed out. Try again.");
 				}
 			});
 		},
@@ -177,6 +199,13 @@ remote.OnClientEvent.Connect((kind: unknown, data: unknown) => {
 		const r = data as { hero?: string; error?: string };
 		const done = spinReply;
 		spinReply = undefined;
+		done?.(r.hero, r.error);
+		return;
+	}
+	if (kind === "bought") {
+		const r = data as { hero?: string; error?: string };
+		const done = buyReply;
+		buyReply = undefined;
 		done?.(r.hero, r.error);
 		return;
 	}

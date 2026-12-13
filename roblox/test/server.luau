@@ -222,6 +222,20 @@ local got = sent[dave][#sent[dave]].data.hero
 assert(got and got ~= doffer[1] and got ~= doffer[2] and got ~= doffer[3], "spin gave nothing new")
 assert(dave:GetAttribute("spins") == spins0 - 1, "spin not spent")
 assert(#string.split(dave:GetAttribute("owned"), ",") == 4, "spun hero not owned")
+-- MARKET: buy a chosen locked hero with spins (price by stars); owned or too dear is refused.
+local ownedNow = string.split(dave:GetAttribute("owned"), ",")
+remote.OnServerEvent:Fire(dave, "buy", ownedNow[1])
+assert(sent[dave][#sent[dave]].kind == "bought" and sent[dave][#sent[dave]].data.error, "bought a hero already owned")
+local want = doffer[6]
+local spins1 = dave:GetAttribute("spins")
+remote.OnServerEvent:Fire(dave, "buy", want)
+local b = sent[dave][#sent[dave]]
+assert(b.kind == "bought" and b.data.hero == want, "market buy failed: " .. tostring(b.data.error))
+assert(dave:GetAttribute("spins") < spins1, "market buy cost nothing")
+assert(#string.split(dave:GetAttribute("owned"), ",") == 5, "bought hero not owned")
+remote.OnServerEvent:Fire(carol, "buy", offer[6])
+assert(sent[carol][#sent[carol]].data.error, "carol bought with no spins")
+print("market: dave bought", want, "spins", spins1, "->", dave:GetAttribute("spins"))
 S.RunService.IsStudio = function() return false end
 -- The owner's DuelDeveloper account plays every hero.
 local dev = player(5, "DuelDeveloper")

@@ -9,6 +9,7 @@ import { QueueId } from "shared/net";
 import { ASSETS } from "./assets";
 import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
+import { MarketActions, MarketScreen } from "./market";
 import { SpinActions, SpinScreen } from "./spin";
 
 export type PlayStage = "pvp" | "pve" | "classic" | "royale" | "abyss" | "heaven" | "glitch" | "dungeon" | "world";
@@ -27,6 +28,8 @@ export interface HomeActions {
 	locked: (id: string) => boolean;
 	/** The SPIN machine (spins come from wins). */
 	spin: SpinActions;
+	/** The MARKET: buy a chosen hero with spins. */
+	market: MarketActions;
 }
 
 const W = 1850;
@@ -48,6 +51,7 @@ export class Home {
 	private shownFav = "";
 	private spinBadge: TextLabel;
 	private spinScreen?: SpinScreen;
+	private marketScreen?: MarketScreen;
 	private overlays = new Set<GuiObject>();
 
 	constructor(parent: Instance, private act: HomeActions) {
@@ -96,7 +100,7 @@ export class Home {
 		corner(this.note, 8);
 
 		// #hm-corner: the profile box, stuck to the screen's top-left corner (scaled with the picture).
-		this.corner = box(this.root, { Size: UDim2.fromOffset(470, 280), Name: "Corner", ZIndex: 3 });
+		this.corner = box(this.root, { Size: UDim2.fromOffset(470, 340), Name: "Corner", ZIndex: 3 });
 		this.cornerScale = make("UIScale", {}, this.corner);
 		const plate = box(this.corner, { Position: UDim2.fromOffset(146, 26), Size: UDim2.fromOffset(312, 84) });
 		frame9(plate, false, 18);
@@ -134,6 +138,11 @@ export class Home {
 		});
 		make("UICorner", { CornerRadius: new UDim(0.5, 0) }, this.spinBadge);
 		border(this.spinBadge, "#ffffff", 2);
+		// MARKET, under SPIN: buy the hero you want with spins.
+		const marketBox = box(this.corner, { Position: UDim2.fromOffset(38, 270), Size: UDim2.fromOffset(146, 54) });
+		frame9(marketBox, false, 18);
+		const mk = button(marketBox, `${star} MARKET ${star}`, 15, "#8ae8ff", { BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: 2, RichText: true });
+		mk.Activated.Connect(() => this.showMarket());
 
 		// SETTING (#hm-setting): top-right corner of the screen, outside the scaled picture.
 		const set = box(this.root, { AnchorPoint: new Vector2(1, 0), Position: new UDim2(1, -10, 0, 10), Size: UDim2.fromOffset(150, 44), ZIndex: 4 });
@@ -155,7 +164,23 @@ export class Home {
 		else {
 			for (const o of this.overlays) o.Destroy();
 			this.spinScreen?.close();
+			this.marketScreen?.close();
 		}
+	}
+
+	/** MARKET: the hero shop, over everything on the home screen. */
+	showMarket() {
+		this.marketScreen?.close();
+		this.marketScreen = new MarketScreen(this.gui, {
+			...this.act.market,
+			equip: (id) => {
+				this.act.market.equip(id);
+				this.refresh();
+			},
+		}, () => {
+			this.marketScreen = undefined;
+			this.refresh();
+		});
 	}
 
 	/** SPIN: the hero slot machine, over everything on the home screen. */
@@ -199,6 +224,7 @@ export class Home {
 		const spins = this.act.spin.spins() ?? 0;
 		this.spinBadge.Text = spins > 99 ? "99+" : `${spins}`;
 		this.spinBadge.Visible = spins > 0;
+		this.marketScreen?.refresh();
 		const fav = this.act.fav();
 		if (fav !== this.shownFav) {
 			this.shownFav = fav;

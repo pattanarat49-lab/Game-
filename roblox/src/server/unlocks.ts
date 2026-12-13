@@ -6,6 +6,7 @@
 
 import { DataStoreService, Players, RunService } from "@rbxts/services";
 import { HERO_IDS } from "shared/gen/game";
+import { priceOf } from "shared/market";
 
 const STARTER_OFFER = 10;
 const STARTER_PICKS = 3;
@@ -133,7 +134,7 @@ export function playable(p: Player, hero: string): string {
 	return data.get(p)!.owned[0];
 }
 
-/** The client's messages: "starters" [3 ids], "spin". Answers "spun" {hero} or {error}. */
+/** The client's messages: "starters" [3 ids], "spin", "buy" hero. Answers "spun"/"bought" {hero} or {error}. */
 export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (kind: string, data: unknown) => void): boolean {
 	if (kind === "starters") {
 		const d = data.get(p);
@@ -165,6 +166,24 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 			publish(p);
 			save(p);
 			reply("spun", { hero });
+		}
+		return true;
+	}
+	if (kind === "buy") {
+		const d = data.get(p);
+		if (!d) {
+			reply("bought", { error: "Still loading your heroes. Try again in a moment." });
+			return true;
+		}
+		if (!isHero(msg)) reply("bought", { error: "No such hero." });
+		else if (d.owned.includes(msg)) reply("bought", { error: "You already have this hero." });
+		else if (d.spins < priceOf(msg)) reply("bought", { error: "Not enough spins. Win games to get more!" });
+		else {
+			d.spins -= priceOf(msg);
+			d.owned.push(msg);
+			publish(p);
+			save(p);
+			reply("bought", { hero: msg });
 		}
 		return true;
 	}
