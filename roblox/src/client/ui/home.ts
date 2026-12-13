@@ -28,8 +28,10 @@ export interface HomeActions {
 	locked: (id: string) => boolean;
 	/** The SPIN machine (spins come from wins). */
 	spin: SpinActions;
-	/** The MARKET: buy a chosen hero with spins. */
-	market: MarketActions;
+	/** The MARKET: buy a chosen hero with spins (superSpin is filled in here). */
+	market: Omit<MarketActions, "superSpin">;
+	/** The SUPER SPIN machine, opened from the MARKET. */
+	superSpin: SpinActions;
 }
 
 const W = 1850;
@@ -173,6 +175,7 @@ export class Home {
 		this.marketScreen?.close();
 		this.marketScreen = new MarketScreen(this.gui, {
 			...this.act.market,
+			superSpin: () => this.showSpin(true),
 			equip: (id) => {
 				this.act.market.equip(id);
 				this.refresh();
@@ -184,12 +187,13 @@ export class Home {
 	}
 
 	/** SPIN: the hero slot machine, over everything on the home screen. */
-	showSpin() {
+	showSpin(isSuper = false) {
 		this.spinScreen?.close();
+		const acts = isSuper ? this.act.superSpin : this.act.spin;
 		this.spinScreen = new SpinScreen(this.gui, {
-			...this.act.spin,
+			...acts,
 			equip: (id) => {
-				this.act.spin.equip(id);
+				acts.equip(id);
 				this.refresh();
 			},
 		}, () => {

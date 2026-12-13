@@ -5,10 +5,10 @@
 
 import { TweenService } from "@rbxts/services";
 import { heroOf } from "shared/gen/game";
-import { priceOf } from "shared/market";
+import { priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE } from "shared/market";
 import { showHeroInfo } from "./heroinfo";
 import { border, box, corner, cssButton, hex, label, make, pad, portrait, scroller, shadow } from "./kit";
-import { starsOf, TIERS } from "./spin";
+import { starsOf, starText, TIERS } from "./spin";
 
 export interface MarketActions {
 	spins: () => number;
@@ -18,6 +18,8 @@ export interface MarketActions {
 	buy: (id: string, done: (hero: string | undefined, why?: string) => void) => void;
 	fav: () => string;
 	equip: (id: string) => void;
+	/** Open the SUPER SPIN machine (5-star or better, 10% blue-star). */
+	superSpin: () => void;
 }
 
 const W = 1280;
@@ -56,7 +58,7 @@ export class MarketScreen {
 		fit();
 
 		// Header.
-		label(this.stage, "BUY THE HERO YOU WANT WITH SPINS", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
+		label(this.stage, "SPEND YOUR SPINS: A SUPER SPIN OR THE HERO YOU WANT", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
 		const title = label(this.stage, "MARKET", 30, "#ffe27a", { Position: UDim2.fromOffset(CX - 300, 34), Size: UDim2.fromOffset(600, 50), TextWrapped: false, ZIndex: Z + 4 });
 		shadow(title, 0, 4, "#000000");
 
@@ -66,8 +68,10 @@ export class MarketScreen {
 		border(pill, "#ffd23f", 3);
 		this.spinsEl = label(pill, "", 13, "#ffe27a", { Size: UDim2.fromScale(1, 1), ZIndex: Z + 5 });
 
+		this.superBanner();
+
 		// The cards.
-		const frameBox = box(this.stage, { Position: UDim2.fromOffset(40, 100), Size: UDim2.fromOffset(W - 80, 520), BackgroundTransparency: 0.25, BackgroundColor3: hex("#0c0c18"), ZIndex: Z + 2 });
+		const frameBox = box(this.stage, { Position: UDim2.fromOffset(40, 214), Size: UDim2.fromOffset(W - 80, 416), BackgroundTransparency: 0.25, BackgroundColor3: hex("#0c0c18"), ZIndex: Z + 2 });
 		corner(frameBox, 10);
 		border(frameBox, "#3a3a5a", 2);
 		this.grid = scroller(frameBox, { Position: UDim2.fromOffset(8, 8), Size: new UDim2(1, -16, 1, -16), ZIndex: Z + 3 });
@@ -88,6 +92,37 @@ export class MarketScreen {
 		backBtn.Activated.Connect(() => this.close());
 
 		this.fill();
+	}
+
+	/** SUPER SPIN: a wide glowing banner over the hero cards. */
+	private superBanner() {
+		const blue = TIERS[6].color;
+		const gold = TIERS[5].color;
+		const ban = box(this.stage, { Position: UDim2.fromOffset(40, 96), Size: UDim2.fromOffset(W - 80, 104), BackgroundTransparency: 0, BackgroundColor3: hex("#0e1630"), ZIndex: Z + 3, Name: "SuperSpin" });
+		corner(ban, 10);
+		const edge = border(ban, blue, 3);
+		TweenService.Create(edge, new TweenInfo(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Color: hex(gold) }).Play();
+		make("UIGradient", { Color: new ColorSequence([new ColorSequenceKeypoint(0, hex("#3a2a08")), new ColorSequenceKeypoint(0.5, hex("#10183a")), new ColorSequenceKeypoint(1, hex("#06303e"))]) }, ban);
+		const t = label(ban, "SUPER SPIN", 24, "#ffffff", { Position: UDim2.fromOffset(24, 12), Size: UDim2.fromOffset(420, 40), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 4 });
+		make("UIGradient", { Color: new ColorSequence(hex(gold), hex(blue)) }, t);
+		shadow(t, 0, 3, "#000000");
+		label(
+			ban,
+			`<font color="${gold}">5-STAR OR BETTER, EVERY TIME</font>   <font color="${blue}">${math.floor(SUPER_BLUE_CHANCE * 100)}% BLUE-STAR SPECIAL</font> <font face="BuilderSans" size="${math.floor(16 * 1.8)}">${starText(6)}</font>`,
+			10,
+			"#ffffff",
+			{ Position: UDim2.fromOffset(24, 58), Size: UDim2.fromOffset(820, 30), TextXAlignment: Enum.TextXAlignment.Left, RichText: true, ZIndex: Z + 4 },
+		);
+		const btn = cssButton(ban, `${SUPER_SPIN_PRICE} SPINS`, { size: UDim2.fromOffset(220, 60), font: 15, bg: "#3ae0ff", color: "#06222e", border: "#0a6a8a", borderW: 4, radius: 10, shadow: 5 });
+		const holder = btn.Parent as Frame;
+		holder.AnchorPoint = new Vector2(1, 0.5);
+		holder.Position = new UDim2(1, -26, 0.5, -2);
+		holder.ZIndex = Z + 5;
+		for (const d of holder.GetDescendants()) if (d.IsA("GuiObject")) d.ZIndex = Z + 5;
+		btn.Activated.Connect(() => {
+			if (this.act.spins() < SUPER_SPIN_PRICE) return this.say(`A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!`);
+			this.act.superSpin();
+		});
 	}
 
 	close() {
@@ -139,10 +174,10 @@ export class MarketScreen {
 
 		const nameEl = label(card, hero.name.upper(), 9, "#ffffff", { Position: UDim2.fromOffset(6, 132), Size: new UDim2(1, -12, 0, 26), TextWrapped: true, ZIndex: Z + 5 });
 		nameEl.TextStrokeTransparency = 0.4;
-		label(card, `<font color="${tier.color}">${string.rep("★", stars)}</font><font transparency="0.75">${string.rep("★", 5 - stars)}</font>`, 13, "#ffffff", {
+		label(card, starText(stars), 18, "#ffffff", {
 			Font: Enum.Font.BuilderSans,
-			Position: UDim2.fromOffset(0, 158),
-			Size: new UDim2(1, 0, 0, 18),
+			Position: UDim2.fromOffset(0, 157),
+			Size: new UDim2(1, 0, 0, 22),
 			RichText: true,
 			ZIndex: Z + 5,
 		});

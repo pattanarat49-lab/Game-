@@ -8,6 +8,7 @@
 import { RunService, TweenService } from "@rbxts/services";
 import { heroOf } from "shared/gen/game";
 import { HERO_INFO } from "shared/heroinfo";
+import { tierOf } from "shared/market";
 import { border, box, corner, cssButton, hex, label, make, pad, portrait, shadow } from "./kit";
 
 export interface SpinActions {
@@ -22,6 +23,9 @@ export interface SpinActions {
 	equip: (id: string) => void;
 	/** Why the SPIN button can't be pressed now (no spins left), or undefined. */
 	blocked?: () => string | undefined;
+	/** A SUPER SPIN: its own caption, and fixed odds instead of counting the pool. */
+	title?: string;
+	odds?: () => { tier: number; pct: number }[];
 }
 
 /** Star rating -> rarity name and colour (the odds list and every effect use these). */
@@ -31,8 +35,16 @@ export const TIERS: Record<number, { name: string; color: string }> = {
 	3: { name: "RARE", color: "#4aa8ff" },
 	4: { name: "EPIC", color: "#c45aff" },
 	5: { name: "LEGENDARY", color: "#ffc83a" },
+	/** Blue-star SPECIAL heroes: only from a SUPER SPIN (shared/market.ts BLUE_HEROES). */
+	6: { name: "SPECIAL", color: "#3ae0ff" },
 };
-export const starsOf = (id: string) => math.clamp(math.floor(heroOf(id).stars), 1, 5);
+/** Rarity tier: 1-5 = stars, 6 = blue-star SPECIAL. */
+export const starsOf = (id: string) => tierOf(id);
+/** The star row as rich text: the tier's colour, the rest faint; blue-star heroes get five blue stars. */
+export const starText = (tier: number) =>
+	tier >= 6
+		? `<font color="${TIERS[6].color}">★★★★★</font>`
+		: `<font color="${TIERS[tier].color}">${string.rep("★", tier)}</font><font transparency="0.75">${string.rep("★", 5 - tier)}</font>`;
 
 /** How loud the light show is for each star rating. */
 const FX: Record<number, { glow: number; rays: number; burst: number; flash: number; shake: number; aura: number }> = {
@@ -40,7 +52,7 @@ const FX: Record<number, { glow: number; rays: number; burst: number; flash: num
 	2: { glow: 0.4, rays: 0, burst: 10, flash: 0, shake: 0, aura: 0 },
 	3: { glow: 0.55, rays: 6, burst: 20, flash: 0.8, shake: 0, aura: 0.6 },
 	4: { glow: 0.78, rays: 10, burst: 34, flash: 0.55, shake: 6, aura: 1.4 },
-	5: { glow: 1, rays: 16, burst: 60, flash: 0.2, shake: 13, aura: 3 },
+	5: { glow: 1, rays: 16, burst: 60, flash: 0.2, shake: 13, aura: 3 },	6: { glow: 1, rays: 22, burst: 90, flash: 0.15, shake: 16, aura: 4 },
 };
 
 const W = 1280;
@@ -102,7 +114,7 @@ export class SpinScreen {
 		fit();
 
 		// Header: what this is, the hero's name (in its rarity colour), stars, rarity.
-		this.caption = label(this.stage, "YOUR HERO", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
+		this.caption = label(this.stage, act.title ?? "YOUR HERO", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
 		this.nameEl = label(this.stage, "", 30, "#ffffff", { Position: UDim2.fromOffset(CX - 420, 34), Size: UDim2.fromOffset(840, 50), TextWrapped: false, TextScaled: false, ZIndex: Z + 4 });
 		shadow(this.nameEl, 0, 4, "#000000");
 		this.starsEl = label(this.stage, "", 20, "#ffffff", { Position: UDim2.fromOffset(CX - 200, 86), Size: UDim2.fromOffset(400, 26), RichText: true, ZIndex: Z + 4 });
@@ -200,7 +212,7 @@ export class SpinScreen {
 			if (hero === undefined) {
 				this.spinning = false;
 				this.token++;
-				this.caption.Text = "YOUR HERO";
+				this.caption.Text = this.act.title ?? "YOUR HERO";
 				this.showHero(this.act.fav());
 				this.lightShow(this.act.fav(), true);
 				this.refreshButtons();
@@ -280,8 +292,8 @@ export class SpinScreen {
 		const tier = TIERS[stars];
 		this.nameEl.Text = hero.name.upper();
 		this.nameEl.TextColor3 = hex(tier.color);
-		this.starsEl.Text = `<font color="${tier.color}">${string.rep("★", stars)}</font><font transparency="0.75">${string.rep("★", 5 - stars)}</font>`;
-		this.tierEl.Text = `${tier.name} · ${stars} STAR${stars > 1 ? "S" : ""}`.gsub("·", "-")[0];
+		this.starsEl.Text = starText(stars);
+		this.tierEl.Text = stars >= 6 ? `${tier.name} - BLUE STAR` : `${tier.name} - ${stars} STAR${stars > 1 ? "S" : ""}`;
 		this.tierEl.TextColor3 = hex(tier.color);
 		this.heroBox.ClearAllChildren();
 		this.heroPop = make("UIScale", {}, this.heroBox);
@@ -320,26 +332,30 @@ export class SpinScreen {
 
 	/** The odds of each rarity, top right (from the heroes a spin can land on). */
 	private odds() {
-		const pool = this.act.pool();
-		const count: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-		for (const id of pool) count[starsOf(id)]++;
-		this.oddsPanel?.Destroy();
-		const panel = box(this.stage, { Position: UDim2.fromOffset(W - 300, 16), Size: UDim2.fromOffset(284, 5 * 34), ZIndex: Z + 4 });
-		this.oddsPanel = panel;
-		let n = 0;
-		for (let s = 5; s >= 1; s--) {
-			const t = TIERS[s];
+		// Rows of [tier, percent]: fixed for a SUPER SPIN, else counted from the pool.
+		let rows: { tier: number; pct: number }[] = [];
+		if (this.act.odds) rows = this.act.odds();
+		else {
+			const pool = this.act.pool();
+			const count: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+			for (const id of pool) count[starsOf(id)]++;
 			// (Rarities no hero has are left out.)
-			if (count[s] === 0) continue;
-			const row = box(panel, { Position: UDim2.fromOffset(0, n++ * 34), Size: UDim2.fromOffset(284, 30), BackgroundTransparency: 0, BackgroundColor3: hex(t.color), ZIndex: Z + 4 });
+			for (let s = 6; s >= 1; s--) if (count[s] > 0) rows.push({ tier: s, pct: (count[s] / pool.size()) * 100 });
+		}
+		this.oddsPanel?.Destroy();
+		const panel = box(this.stage, { Position: UDim2.fromOffset(W - 300, 16), Size: UDim2.fromOffset(284, 6 * 34), ZIndex: Z + 4 });
+		this.oddsPanel = panel;
+		rows.forEach((r, n) => {
+			const t = TIERS[r.tier];
+			const row = box(panel, { Position: UDim2.fromOffset(0, n * 34), Size: UDim2.fromOffset(284, 30), BackgroundTransparency: 0, BackgroundColor3: hex(t.color), ZIndex: Z + 4 });
 			corner(row, 4);
 			border(row, "#000000", 2, 0.4);
 			make("UIGradient", { Transparency: new NumberSequence(0, 0.45) }, row);
-			const pct = pool.size() > 0 ? (count[s] / pool.size()) * 100 : 0;
+			const pct = r.pct;
 			const txt = pct === 0 ? "0%" : pct < 1 ? string.format("%.1f%%", pct) : string.format("%d%%", math.floor(pct + 0.5));
-			const l = label(row, `${string.rep("★", s)} ${t.name} (${txt})`, 10, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -20, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
+			const l = label(row, `${string.rep("★", math.min(r.tier, 5))} ${t.name} (${txt})`, 10, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -20, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
 			l.TextStrokeTransparency = 0.3;
-		}
+		});
 	}
 
 	// ------------------------------------------------------------------ the light show

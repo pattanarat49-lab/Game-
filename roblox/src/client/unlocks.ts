@@ -3,6 +3,7 @@
 
 import { Players } from "@rbxts/services";
 import { HERO_IDS } from "shared/gen/game";
+import { normalHeroes, superPools } from "shared/market";
 
 const player = Players.LocalPlayer;
 const ids = (attr: string): string[] => {
@@ -24,11 +25,13 @@ export const unlocks = {
 		const owned = ids("owned");
 		return owned.size() > 0 && !owned.includes(id);
 	},
-	/** Heroes a spin can still land on. */
+	/** Heroes a spin (or the MARKET) can still give: not blue-star ones. */
 	pool: () => {
 		const owned = ids("owned");
-		return HERO_IDS.filter((h) => !owned.includes(h));
+		return normalHeroes().filter((h) => !owned.includes(h));
 	},
+	/** Heroes a SUPER SPIN can still give: 5-star and blue-star ones. */
+	superPools: () => superPools(ids("owned")),
 	changed: (f: () => void) => {
 		for (const a of ["owned", "spins", "offer", "unlocks"]) player.GetAttributeChangedSignal(a).Connect(f);
 	},

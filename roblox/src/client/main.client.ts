@@ -18,6 +18,7 @@ import { toWorld, WorldView } from "./world";
 import { drawGuide } from "./webfx";
 import { unlocks } from "./unlocks";
 import { StarterPicker } from "./ui/starters";
+import { SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE } from "shared/market";
 
 const player = Players.LocalPlayer;
 const playerGui = player.WaitForChild("PlayerGui") as PlayerGui;
@@ -85,6 +86,39 @@ const home = new Home(playerGui, {
 			spinReply = done;
 			send("spin");
 			// No answer (server busy or gone): give up after a while.
+			const mine = done;
+			task.delay(8, () => {
+				if (spinReply === mine) {
+					spinReply = undefined;
+					mine(undefined, "The spin timed out. Try again.");
+				}
+			});
+		},
+	},
+	superSpin: {
+		title: "SUPER SPIN",
+		spins: () => unlocks.spins(),
+		pool: () => {
+			const { five, blue } = unlocks.superPools();
+			return [...five, ...blue];
+		},
+		odds: () => {
+			const { five, blue } = unlocks.superPools();
+			const pb = blue.size() === 0 ? 0 : five.size() === 0 ? 100 : SUPER_BLUE_CHANCE * 100;
+			return [
+				{ tier: 6, pct: pb },
+				{ tier: 5, pct: five.size() === 0 && blue.size() === 0 ? 0 : 100 - pb },
+			];
+		},
+		fav: () => menu.fav(),
+		equip: (id) => {
+			saved.fav = id;
+			sendPrefs();
+		},
+		blocked: () => (unlocks.spins() < SUPER_SPIN_PRICE ? `A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!` : undefined),
+		roll: (done) => {
+			spinReply = done;
+			send("superspin");
 			const mine = done;
 			task.delay(8, () => {
 				if (spinReply === mine) {

@@ -6,7 +6,7 @@
 
 import { DataStoreService, Players, RunService } from "@rbxts/services";
 import { HERO_IDS } from "shared/gen/game";
-import { priceOf } from "shared/market";
+import { isBlue, normalHeroes, priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE, superPools } from "shared/market";
 
 const STARTER_OFFER = 10;
 const STARTER_PICKS = 3;
@@ -104,7 +104,7 @@ function load(p: Player) {
 		}
 	}
 	if (d.owned.size() === 0 && (d.offer === undefined || d.offer.size() !== STARTER_OFFER)) {
-		d.offer = shuffled([...HERO_IDS]).filter((_, i) => i < STARTER_OFFER);
+		d.offer = shuffled(normalHeroes()).filter((_, i) => i < STARTER_OFFER);
 		fresh = true;
 	}
 	if (gone.has(p)) return void gone.delete(p);
@@ -134,7 +134,7 @@ export function playable(p: Player, hero: string): string {
 	return data.get(p)!.owned[0];
 }
 
-/** The client's messages: "starters" [3 ids], "spin", "buy" hero. Answers "spun"/"bought" {hero} or {error}. */
+/** The client's messages: "starters" [3 ids], "spin", "superspin", "buy" hero. Answers "spun"/"bought" {hero} or {error}. */
 export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (kind: string, data: unknown) => void): boolean {
 	if (kind === "starters") {
 		const d = data.get(p);
@@ -156,7 +156,7 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 			reply("spun", { error: "Still loading your heroes. Try again in a moment." });
 			return true;
 		}
-		const left = HERO_IDS.filter((h) => !d.owned.includes(h));
+		const left = normalHeroes().filter((h) => !d.owned.includes(h));
 		if (d.spins <= 0) reply("spun", { error: "No spins left. Win a game to get one!" });
 		else if (left.size() === 0) reply("spun", { error: "You already have every hero!" });
 		else {
@@ -176,6 +176,7 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 			return true;
 		}
 		if (!isHero(msg)) reply("bought", { error: "No such hero." });
+		else if (isBlue(msg)) reply("bought", { error: "Blue-star heroes only come from a SUPER SPIN." });
 		else if (d.owned.includes(msg)) reply("bought", { error: "You already have this hero." });
 		else if (d.spins < priceOf(msg)) reply("bought", { error: "Not enough spins. Win games to get more!" });
 		else {
@@ -184,6 +185,28 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 			publish(p);
 			save(p);
 			reply("bought", { hero: msg });
+		}
+		return true;
+	}
+	if (kind === "superspin") {
+		const d = data.get(p);
+		if (!d) {
+			reply("spun", { error: "Still loading your heroes. Try again in a moment." });
+			return true;
+		}
+		const { five, blue } = superPools(d.owned);
+		if (d.spins < SUPER_SPIN_PRICE) reply("spun", { error: `A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!` });
+		else if (five.size() === 0 && blue.size() === 0) reply("spun", { error: "You already have every 5-star and blue-star hero!" });
+		else {
+			// 10% blue-star; if one side is empty, the other.
+			const fromBlue = blue.size() > 0 && (five.size() === 0 || math.random() < SUPER_BLUE_CHANCE);
+			const pool = fromBlue ? blue : five;
+			const hero = pool[math.random(0, pool.size() - 1)];
+			d.spins -= SUPER_SPIN_PRICE;
+			d.owned.push(hero);
+			publish(p);
+			save(p);
+			reply("spun", { hero });
 		}
 		return true;
 	}

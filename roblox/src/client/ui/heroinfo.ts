@@ -2,6 +2,7 @@
 // 1-10 ratings, the basic attack and both skills with their real numbers. The text itself comes
 // from the web page word for word (shared/heroinfo.ts, made by tools/render-ui.mjs).
 
+import { isBlue } from "shared/market";
 import { HERO_CLASSES, heroClass, heroOf } from "shared/gen/game";
 import { HERO_INFO } from "shared/heroinfo";
 import { border, box, button, corner, hex, label, list, make, pad, portrait, PX, scroller } from "./kit";
@@ -66,7 +67,9 @@ export function showHeroInfo(gui: Instance, id: string, action?: HeroInfoAction)
 	list(right, 0).VerticalAlignment = Enum.VerticalAlignment.Center;
 	text(right, hero.name, "#ffd23f", { TextSize: 13, LayoutOrder: 1 });
 	const stars = math.min(5, hero.stars);
-	text(right, `${string.rep("★", stars)}<font transparency="0.7">${string.rep("★", math.max(0, 5 - stars))}</font>`, "#ffffff", { RichText: true, LayoutOrder: 2 });
+	// Blue-star SPECIAL heroes (Roblox MARKET): five blue stars.
+	const starRow = isBlue(id) ? `<font color="#3ae0ff">★★★★★</font>` : `${string.rep("★", stars)}<font transparency="0.7">${string.rep("★", math.max(0, 5 - stars))}</font>`;
+	text(right, starRow, "#ffffff", { RichText: true, LayoutOrder: 2 });
 	const clsRow = box(right, { Size: new UDim2(1, 0, 0, 17), LayoutOrder: 3, ZIndex: 33 });
 	list(clsRow, 6, true, "center");
 	label(clsRow, cls.name, T, "#1a0f14", { Size: UDim2.fromOffset(cls.name.size() * T + 8, 14), BackgroundTransparency: 0, BackgroundColor3: hex(cls.color), LayoutOrder: 1, ZIndex: 34 });

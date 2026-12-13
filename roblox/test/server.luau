@@ -235,6 +235,24 @@ assert(dave:GetAttribute("spins") < spins1, "market buy cost nothing")
 assert(#string.split(dave:GetAttribute("owned"), ",") == 5, "bought hero not owned")
 remote.OnServerEvent:Fire(carol, "buy", offer[6])
 assert(sent[carol][#sent[carol]].data.error, "carol bought with no spins")
+-- SUPER SPIN: 10 spins for a 5-star or blue-star hero; blue-star heroes never in the starter offer.
+local market = T.require(T.shared.market)
+local erin = player(6, "Erin")
+S.Players.PlayerAdded:Fire(erin)
+tick(0.1)
+local eoffer = string.split(erin:GetAttribute("offer"), ",")
+for _, h in eoffer do assert(not market.isBlue(h), "blue-star hero offered as a starter: " .. h) end
+remote.OnServerEvent:Fire(erin, "starters", { eoffer[1], eoffer[2], eoffer[3] })
+remote.OnServerEvent:Fire(erin, "buy", "saitama")
+assert(sent[erin][#sent[erin]].data.error, "bought a blue-star hero")
+remote.OnServerEvent:Fire(erin, "superspin")
+local sp = sent[erin][#sent[erin]]
+assert(sp.kind == "spun" and sp.data.hero, "super spin failed: " .. tostring(sp.data.error))
+assert(market.tierOf(sp.data.hero) >= 5, "super spin gave less than 5 stars: " .. sp.data.hero)
+assert(erin:GetAttribute("spins") == 0, "super spin did not cost 10")
+remote.OnServerEvent:Fire(erin, "superspin")
+assert(sent[erin][#sent[erin]].data.error, "super spin with no spins")
+print("super spin: erin got", sp.data.hero, "tier", market.tierOf(sp.data.hero))
 print("market: dave bought", want, "spins", spins1, "->", dave:GetAttribute("spins"))
 S.RunService.IsStudio = function() return false end
 -- The owner's DuelDeveloper account plays every hero.
