@@ -9,6 +9,7 @@ import { RunService, TweenService } from "@rbxts/services";
 import { heroOf } from "shared/gen/game";
 import { HERO_INFO } from "shared/heroinfo";
 import { tierOf } from "shared/market";
+import { showHeroInfo } from "./heroinfo";
 import { border, box, corner, cssButton, hex, label, make, pad, portrait, shadow } from "./kit";
 
 export interface SpinActions {
@@ -39,15 +40,15 @@ export const TIERS: Record<number, { name: string; color: string }> = {
 	3: { name: "RARE", color: "#4aa8ff" },
 	4: { name: "EPIC", color: "#c45aff" },
 	5: { name: "LEGENDARY", color: "#ffc83a" },
-	/** Blue-star SPECIAL heroes: only from a SUPER SPIN (shared/market.ts BLUE_HEROES). */
-	6: { name: "SPECIAL", color: "#3ae0ff" },
+	/** SECRET heroes (one red star; user 2026-12-13): only from a SUPER SPIN (shared/market.ts BLUE_HEROES). */
+	6: { name: "SECRET", color: "#ff3030" },
 };
-/** Rarity tier: 1-5 = stars, 6 = blue-star SPECIAL. */
+/** Rarity tier: 1-5 = stars, 6 = SECRET (one red star). */
 export const starsOf = (id: string) => tierOf(id);
-/** The star row as rich text: the tier's colour, the rest faint; blue-star heroes get five blue stars. */
+/** The star row as rich text: the tier's colour, the rest faint; SECRET heroes get one red star. */
 export const starText = (tier: number) =>
 	tier >= 6
-		? `<font color="${TIERS[6].color}">★★★★★</font>`
+		? `<font color="${TIERS[6].color}">★</font>`
 		: `<font color="${TIERS[tier].color}">${string.rep("★", tier)}</font><font transparency="0.75">${string.rep("★", 5 - tier)}</font>`;
 
 /** How loud the light show is for each star rating. */
@@ -86,6 +87,7 @@ export class SpinScreen {
 	private spinsEl: TextLabel;
 	private note: TextLabel;
 	private oddsPanel?: Frame;
+	private tierPanel?: GuiObject;
 	private conns: RBXScriptConnection[] = [];
 	private rays: { f: Frame; base: number; speed: number }[] = [];
 	private aura = 0;
@@ -304,7 +306,7 @@ export class SpinScreen {
 		this.nameEl.Text = hero.name.upper();
 		this.nameEl.TextColor3 = hex(tier.color);
 		this.starsEl.Text = starText(stars);
-		this.tierEl.Text = stars >= 6 ? `${tier.name} - BLUE STAR` : `${tier.name} - ${stars} STAR${stars > 1 ? "S" : ""}`;
+		this.tierEl.Text = stars >= 6 ? `${tier.name} - RED STAR` : `${tier.name} - ${stars} STAR${stars > 1 ? "S" : ""}`;
 		this.tierEl.TextColor3 = hex(tier.color);
 		this.heroBox.ClearAllChildren();
 		this.heroPop = make("UIScale", {}, this.heroBox);
@@ -364,8 +366,48 @@ export class SpinScreen {
 			make("UIGradient", { Transparency: new NumberSequence(0, 0.45) }, row);
 			const pct = r.pct;
 			const txt = pct === 0 ? "0%" : pct < 1 ? string.format("%.1f%%", pct) : string.format("%d%%", math.floor(pct + 0.5));
-			const l = label(row, `${string.rep("★", math.min(r.tier, 5))} ${t.name} (${txt})`, 10, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -20, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
+			const l = label(row, `${r.tier >= 6 ? "★" : string.rep("★", r.tier)} ${t.name} (${txt})`, 10, "#ffffff", { Position: UDim2.fromOffset(10, 0), Size: new UDim2(1, -40, 1, 0), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 5 });
 			l.TextStrokeTransparency = 0.3;
+			// Tap a row: which heroes are in that rarity.
+			label(row, "?", 10, "#ffffff", { AnchorPoint: new Vector2(1, 0.5), Position: new UDim2(1, -6, 0.5, 0), Size: UDim2.fromOffset(20, 20), BackgroundTransparency: 0.6, BackgroundColor3: hex("#000000"), ZIndex: Z + 5 }).TextStrokeTransparency = 0.5;
+			const hit = make("TextButton", { Text: "", BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: Z + 6 }, row);
+			hit.Activated.Connect(() => this.showTier(r.tier));
+		});
+	}
+
+	/** The heroes of one rarity (from what this machine can give), as a panel over the screen. */
+	private showTier(tier: number) {
+		if (this.spinning) return;
+		this.tierPanel?.Destroy();
+		const t = TIERS[tier];
+		const ids = this.act.pool().filter((id) => starsOf(id) === tier).sort((a, b) => heroOf(a).name < heroOf(b).name);
+		const dim = make("TextButton", { Text: "", AutoButtonColor: false, BackgroundTransparency: 0.35, BackgroundColor3: hex("#000000"), Size: UDim2.fromScale(1, 1), ZIndex: Z + 30 }, this.stage);
+		this.tierPanel = dim;
+		dim.Activated.Connect(() => dim.Destroy());
+		const cols = 6;
+		const rows = math.max(1, math.ceil(ids.size() / cols));
+		const h = math.min(560, 96 + rows * 142);
+		const panel = box(dim, { AnchorPoint: new Vector2(0.5, 0.5), Position: UDim2.fromScale(0.5, 0.5), Size: UDim2.fromOffset(880, h), BackgroundTransparency: 0, BackgroundColor3: hex("#0c0c18"), Active: true, ZIndex: Z + 31 });
+		corner(panel, 12);
+		border(panel, t.color, 4);
+		const head = label(panel, `<font face="BuilderSans" size="${math.floor(26 * 1.8)}">${tier >= 6 ? "★" : string.rep("★", tier)}</font>  ${t.name} HEROES (${ids.size()})`, 16, t.color, { Position: UDim2.fromOffset(0, 12), Size: new UDim2(1, 0, 0, 40), RichText: true, ZIndex: Z + 32 });
+		head.TextStrokeTransparency = 0.4;
+		const close = label(panel, "X", 14, "#ffffff", { AnchorPoint: new Vector2(1, 0), Position: new UDim2(1, -12, 0, 12), Size: UDim2.fromOffset(40, 40), BackgroundTransparency: 0, BackgroundColor3: hex("#d83a3a"), ZIndex: Z + 33 });
+		corner(close, 8);
+		const closeHit = make("TextButton", { Text: "", BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: Z + 34 }, close);
+		closeHit.Activated.Connect(() => dim.Destroy());
+		const grid = make("ScrollingFrame", { BackgroundTransparency: 1, Position: UDim2.fromOffset(16, 64), Size: new UDim2(1, -32, 1, -76), CanvasSize: UDim2.fromScale(0, 0), AutomaticCanvasSize: Enum.AutomaticSize.Y, ScrollBarThickness: 6, ZIndex: Z + 32 }, panel);
+		make("UIGridLayout", { CellSize: UDim2.fromOffset(128, 130), CellPadding: UDim2.fromOffset(10, 12), HorizontalAlignment: Enum.HorizontalAlignment.Center, SortOrder: Enum.SortOrder.LayoutOrder }, grid);
+		ids.forEach((id, i) => {
+			const card = box(grid, { LayoutOrder: i, BackgroundTransparency: 0, BackgroundColor3: hex("#1a1a2c"), ZIndex: Z + 33 });
+			corner(card, 8);
+			border(card, t.color, 2, 0.3);
+			const pic = box(card, { Position: UDim2.fromOffset(8, 6), Size: new UDim2(1, -16, 0, 90), ZIndex: Z + 34 });
+			portrait(pic, id, false, true);
+			const n = label(card, heroOf(id).name.upper(), 7, "#ffffff", { Position: UDim2.fromOffset(4, 98), Size: new UDim2(1, -8, 0, 28), TextWrapped: true, ZIndex: Z + 34 });
+			n.TextStrokeTransparency = 0.4;
+			const hit = make("TextButton", { Text: "", BackgroundTransparency: 1, Size: UDim2.fromScale(1, 1), ZIndex: Z + 35 }, card);
+			hit.Activated.Connect(() => showHeroInfo(this.gui, id));
 		});
 	}
 

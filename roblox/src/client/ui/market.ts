@@ -18,7 +18,7 @@ export interface MarketActions {
 	buy: (id: string, done: (hero: string | undefined, why?: string) => void) => void;
 	fav: () => string;
 	equip: (id: string) => void;
-	/** Open the SUPER SPIN machine (5-star or better, 10% blue-star; Robux). */
+	/** Open the SUPER SPIN machine (5-star or better, 10% SECRET; Robux). */
 	superSpin: () => void;
 	/** Why a SUPER SPIN can't be bought now, or undefined. */
 	superBlocked: () => string | undefined;
@@ -98,24 +98,24 @@ export class MarketScreen {
 
 	/** SUPER SPIN: a wide glowing banner over the hero cards. */
 	private superBanner() {
-		const blue = TIERS[6].color;
+		const red = TIERS[6].color;
 		const gold = TIERS[5].color;
 		const ban = box(this.stage, { Position: UDim2.fromOffset(40, 96), Size: UDim2.fromOffset(W - 80, 104), BackgroundTransparency: 0, BackgroundColor3: hex("#0e1630"), ZIndex: Z + 3, Name: "SuperSpin" });
 		corner(ban, 10);
-		const edge = border(ban, blue, 3);
+		const edge = border(ban, red, 3);
 		TweenService.Create(edge, new TweenInfo(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Color: hex(gold) }).Play();
-		make("UIGradient", { Color: new ColorSequence([new ColorSequenceKeypoint(0, hex("#3a2a08")), new ColorSequenceKeypoint(0.5, hex("#10183a")), new ColorSequenceKeypoint(1, hex("#06303e"))]) }, ban);
+		make("UIGradient", { Color: new ColorSequence([new ColorSequenceKeypoint(0, hex("#3a2a08")), new ColorSequenceKeypoint(0.5, hex("#10183a")), new ColorSequenceKeypoint(1, hex("#3e0606"))]) }, ban);
 		const t = label(ban, "SUPER SPIN", 24, "#ffffff", { Position: UDim2.fromOffset(24, 12), Size: UDim2.fromOffset(420, 40), TextXAlignment: Enum.TextXAlignment.Left, ZIndex: Z + 4 });
-		make("UIGradient", { Color: new ColorSequence(hex(gold), hex(blue)) }, t);
+		make("UIGradient", { Color: new ColorSequence(hex(gold), hex(red)) }, t);
 		shadow(t, 0, 3, "#000000");
 		label(
 			ban,
-			`<font color="${gold}">5-STAR OR BETTER, EVERY TIME</font>   <font color="${blue}">${math.floor(SUPER_BLUE_CHANCE * 100)}% BLUE-STAR SPECIAL</font> <font face="BuilderSans" size="${math.floor(16 * 1.8)}">${starText(6)}</font>`,
+			`<font color="${gold}">5-STAR OR BETTER, EVERY TIME</font>   <font color="${red}">${math.floor(SUPER_BLUE_CHANCE * 100)}% SECRET</font> <font face="BuilderSans" size="${math.floor(16 * 1.8)}">${starText(6)}</font>`,
 			10,
 			"#ffffff",
 			{ Position: UDim2.fromOffset(24, 58), Size: UDim2.fromOffset(820, 30), TextXAlignment: Enum.TextXAlignment.Left, RichText: true, ZIndex: Z + 4 },
 		);
-		const btn = cssButton(ban, SUPER_SPIN_PRODUCT === 0 ? "SOON" : `${SUPER_SPIN_ROBUX} ROBUX`, { size: UDim2.fromOffset(220, 60), font: 15, bg: "#3ae0ff", color: "#06222e", border: "#0a6a8a", borderW: 4, radius: 10, shadow: 5 });
+		const btn = cssButton(ban, SUPER_SPIN_PRODUCT === 0 ? "SOON" : `${SUPER_SPIN_ROBUX} ROBUX`, { size: UDim2.fromOffset(220, 60), font: 15, bg: "#ff3a3a", color: "#ffffff", border: "#7a0a0a", borderW: 4, radius: 10, shadow: 5 });
 		const holder = btn.Parent as Frame;
 		holder.AnchorPoint = new Vector2(1, 0.5);
 		holder.Position = new UDim2(1, -26, 0.5, -2);

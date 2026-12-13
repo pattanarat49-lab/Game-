@@ -67,8 +67,8 @@ export function showHeroInfo(gui: Instance, id: string, action?: HeroInfoAction)
 	list(right, 0).VerticalAlignment = Enum.VerticalAlignment.Center;
 	text(right, hero.name, "#ffd23f", { TextSize: 13, LayoutOrder: 1 });
 	const stars = math.min(5, hero.stars);
-	// Blue-star SPECIAL heroes (Roblox MARKET): five blue stars.
-	const starRow = isBlue(id) ? `<font color="#3ae0ff">★★★★★</font>` : `${string.rep("★", stars)}<font transparency="0.7">${string.rep("★", math.max(0, 5 - stars))}</font>`;
+	// SECRET heroes (Roblox MARKET): one red star.
+	const starRow = isBlue(id) ? `<font color="#ff3030">★</font> <font color="#ff3030">SECRET</font>` : `${string.rep("★", stars)}<font transparency="0.7">${string.rep("★", math.max(0, 5 - stars))}</font>`;
 	text(right, starRow, "#ffffff", { RichText: true, LayoutOrder: 2 });
 	const clsRow = box(right, { Size: new UDim2(1, 0, 0, 17), LayoutOrder: 3, ZIndex: 33 });
 	list(clsRow, 6, true, "center");
