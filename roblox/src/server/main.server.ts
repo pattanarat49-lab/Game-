@@ -8,10 +8,11 @@ import { DUEL_MAP } from "shared/gen/maps";
 import { MODES, ModeId, JoinRequest, MatchNote, QUEUES, QueueId, REMOTE, Row, SNAPSHOT_HZ, Snapshot, FLAG } from "shared/net";
 import { cancel as cancelQueue, enqueue, matchOf, onMatchServer, startMatchmaking } from "./matchmaking";
 import { HostState, newSim } from "shared/simHost";
-import { onUnlockMessage, owns, playable, reportWin } from "./unlocks";
+import { onUnlockMessage, owns, playable, reportWin, setPurchaseReply } from "./unlocks";
 import type { RiftSim, SimBullet, SimEnemy, SimPlayer, SimZone } from "shared/gen/sim";
 
 const remote = new Instance("RemoteEvent");
+setPurchaseReply((p, k, d) => remote.FireClient(p, k, d));
 remote.Name = REMOTE;
 remote.Parent = ReplicatedStorage;
 

@@ -4,9 +4,9 @@
 // The client sees it through player attributes: owned ("id,id,..."), spins, offer ("id,..." until the
 // starters are picked) and unlocks = true once loaded.
 
-import { DataStoreService, Players, RunService } from "@rbxts/services";
+import { DataStoreService, MarketplaceService, Players, PolicyService, RunService } from "@rbxts/services";
 import { HERO_IDS } from "shared/gen/game";
-import { isBlue, normalHeroes, priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE, superPools } from "shared/market";
+import { isBlue, normalHeroes, priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRODUCT, superPools } from "shared/market";
 
 const STARTER_OFFER = 10;
 const STARTER_PICKS = 3;
@@ -20,6 +20,8 @@ interface Unlocks {
 	spins: number;
 	offer?: string[];
 	lastWin?: number;
+	/** SUPER SPIN purchases already granted (Roblox may deliver a receipt more than once). */
+	receipts?: string[];
 }
 
 const isHero = (h: unknown): h is string => typeIs(h, "string") && (HERO_IDS as readonly string[]).includes(h);
@@ -61,7 +63,7 @@ function publish(p: Player) {
 function save(p: Player) {
 	const d = data.get(p);
 	if (!d || !store || unreadable.has(p)) return;
-	const copy = { owned: [...d.owned], spins: d.spins, offer: d.offer ? [...d.offer] : undefined, lastWin: d.lastWin };
+	const copy = { owned: [...d.owned], spins: d.spins, offer: d.offer ? [...d.offer] : undefined, lastWin: d.lastWin, receipts: d.receipts ? [...d.receipts] : undefined };
 	task.spawn(() => {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const [ok] = pcall(() => store.SetAsync(keyOf(p), copy, [p.UserId]));
@@ -92,7 +94,8 @@ function load(p: Player) {
 			const g = got as Record<string, unknown>;
 			const owned = typeIs(g.owned, "table") ? (g.owned as defined[]).filter(isHero) : [];
 			const offer = typeIs(g.offer, "table") ? (g.offer as defined[]).filter(isHero) : undefined;
-			d = { owned, spins: typeIs(g.spins, "number") ? math.max(0, math.floor(g.spins)) : 0, offer, lastWin: typeIs(g.lastWin, "number") ? g.lastWin : undefined };
+			const receipts = typeIs(g.receipts, "table") ? (g.receipts as defined[]).filter((r): r is string => typeIs(r, "string")) : undefined;
+			d = { owned, spins: typeIs(g.spins, "number") ? math.max(0, math.floor(g.spins)) : 0, offer, lastWin: typeIs(g.lastWin, "number") ? g.lastWin : undefined, receipts };
 		}
 	}
 	if (ALL_HEROES_ACCOUNTS.includes(p.Name.lower())) {
@@ -189,29 +192,73 @@ export function onUnlockMessage(p: Player, kind: unknown, msg: unknown, reply: (
 		return true;
 	}
 	if (kind === "superspin") {
+		// SUPER SPIN = a Robux purchase: check, then show Roblox's purchase prompt; the hero comes with the receipt.
 		const d = data.get(p);
-		if (!d) {
-			reply("spun", { error: "Still loading your heroes. Try again in a moment." });
-			return true;
-		}
-		const { five, blue } = superPools(d.owned);
-		if (d.spins < SUPER_SPIN_PRICE) reply("spun", { error: `A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!` });
+		const { five, blue } = d ? superPools(d.owned) : { five: [], blue: [] };
+		if (!d) reply("spun", { error: "Still loading your heroes. Try again in a moment." });
+		else if (unreadable.has(p)) reply("spun", { error: "Your heroes could not be loaded, so nothing can be bought right now." });
+		else if (SUPER_SPIN_PRODUCT === 0) reply("spun", { error: "SUPER SPIN is coming soon!" });
 		else if (five.size() === 0 && blue.size() === 0) reply("spun", { error: "You already have every 5-star and blue-star hero!" });
-		else {
-			// 10% blue-star; if one side is empty, the other.
-			const fromBlue = blue.size() > 0 && (five.size() === 0 || math.random() < SUPER_BLUE_CHANCE);
-			const pool = fromBlue ? blue : five;
-			const hero = pool[math.random(0, pool.size() - 1)];
-			d.spins -= SUPER_SPIN_PRICE;
-			d.owned.push(hero);
-			publish(p);
-			save(p);
-			reply("spun", { hero });
-		}
+		else if (!paidRandomAllowed(p)) reply("spun", { error: "SUPER SPIN is not available for your account." });
+		else MarketplaceService.PromptProductPurchase(p, SUPER_SPIN_PRODUCT);
 		return true;
 	}
 	return false;
 }
+
+/** Paid random items (loot boxes) are not allowed for some players (Roblox policy, by country). */
+function paidRandomAllowed(p: Player): boolean {
+	const [ok, info] = pcall(() => PolicyService.GetPolicyInfoForPlayerAsync(p));
+	if (!ok) return false;
+	return (info as unknown as { ArePaidRandomItemsRestricted?: boolean }).ArePaidRandomItemsRestricted !== true;
+}
+
+/** The SUPER SPIN draw: 10% blue-star, else 5-star (if one side is empty, the other). */
+function superDraw(owned: readonly string[]): string | undefined {
+	const { five, blue } = superPools(owned);
+	if (five.size() === 0 && blue.size() === 0) return undefined;
+	const pool = blue.size() > 0 && (five.size() === 0 || math.random() < SUPER_BLUE_CHANCE) ? blue : five;
+	return pool[math.random(0, pool.size() - 1)];
+}
+
+/** Save now and say if it worked (a purchase is only granted once it is saved). */
+function saveNow(p: Player, d: Unlocks): boolean {
+	if (!store) return true;
+	const copy = { owned: [...d.owned], spins: d.spins, offer: d.offer ? [...d.offer] : undefined, lastWin: d.lastWin, receipts: d.receipts ? [...d.receipts] : undefined };
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const [ok] = pcall(() => store.SetAsync(keyOf(p), copy, [p.UserId]));
+		if (ok) return true;
+		task.wait(1);
+	}
+	return false;
+}
+
+/** Robux purchases: a SUPER SPIN unlocks a 5-star or blue-star hero (or gives 10 spins if none are left). */
+let reply = (_p: Player, _kind: string, _data: unknown) => {};
+export function setPurchaseReply(f: (p: Player, kind: string, data: unknown) => void) {
+	reply = f;
+}
+MarketplaceService.ProcessReceipt = (info) => {
+	if (SUPER_SPIN_PRODUCT === 0 || info.ProductId !== SUPER_SPIN_PRODUCT) return Enum.ProductPurchaseDecision.NotProcessedYet;
+	const p = Players.GetPlayerByUserId(info.PlayerId);
+	const d = p ? data.get(p) : undefined;
+	if (!p || !d || unreadable.has(p)) return Enum.ProductPurchaseDecision.NotProcessedYet; // granted on their next visit
+	if (d.receipts?.includes(info.PurchaseId)) return Enum.ProductPurchaseDecision.PurchaseGranted;
+	const hero = superDraw(d.owned);
+	const before = { owned: [...d.owned], spins: d.spins, receipts: d.receipts };
+	if (hero !== undefined) d.owned.push(hero);
+	else d.spins += 10;
+	d.receipts = [...(d.receipts ?? []), info.PurchaseId].filter((_, i, all) => i >= all.size() - 30);
+	if (!saveNow(p, d)) {
+		d.owned = before.owned;
+		d.spins = before.spins;
+		d.receipts = before.receipts;
+		return Enum.ProductPurchaseDecision.NotProcessedYet;
+	}
+	publish(p);
+	reply(p, "spun", hero !== undefined ? { hero } : { error: "You had every 5-star and blue-star hero, so you got 10 spins instead." });
+	return Enum.ProductPurchaseDecision.PurchaseGranted;
+};
 
 /** A win anywhere (a match or a boss): one more spin, at most one per WIN_GAP seconds. */
 export function reportWin(p: Player) {

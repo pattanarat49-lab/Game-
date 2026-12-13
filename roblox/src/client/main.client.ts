@@ -1,7 +1,7 @@
 // Riftborn client for Roblox: menu -> join a mode -> draw the room's snapshots, send controls.
 // The game itself runs on the server (the shared RiftSim); this only shows it and reads input.
 
-import { Players, ReplicatedStorage, RunService, StarterGui, TweenService, UserInputService, Workspace } from "@rbxts/services";
+import { MarketplaceService, Players, PolicyService, ReplicatedStorage, RunService, StarterGui, TweenService, UserInputService, Workspace } from "@rbxts/services";
 import { heroOf, WORLD_H, WORLD_W } from "shared/gen/game";
 import { areaOf } from "shared/gen/game";
 import { BLOCK, ClassicMap, MAP_H, MAP_Y } from "shared/gen/maps";
@@ -18,7 +18,7 @@ import { toWorld, WorldView } from "./world";
 import { drawGuide } from "./webfx";
 import { unlocks } from "./unlocks";
 import { StarterPicker } from "./ui/starters";
-import { SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE } from "shared/market";
+import { SUPER_BLUE_CHANCE, SUPER_SPIN_PRODUCT, SUPER_SPIN_ROBUX } from "shared/market";
 
 const player = Players.LocalPlayer;
 const playerGui = player.WaitForChild("PlayerGui") as PlayerGui;
@@ -57,6 +57,20 @@ const menu = {
 		return unlocks.locked(fav) ? unlocks.owned()[0] : fav;
 	},
 	attack: () => saved.attack ?? ((player.GetAttribute("attack") as "default" | "advance" | undefined) ?? "default"),
+};
+/** Paid random items: some players may not buy a SUPER SPIN (Roblox policy); the server checks again. */
+let paidRandomOk: boolean | undefined;
+task.spawn(() => {
+	const [ok, info] = pcall(() => PolicyService.GetPolicyInfoForPlayerAsync(player));
+	paidRandomOk = ok && (info as unknown as { ArePaidRandomItemsRestricted?: boolean }).ArePaidRandomItemsRestricted !== true;
+});
+/** Why a SUPER SPIN can't be bought now, or undefined. */
+const superBlocked = (): string | undefined => {
+	if (SUPER_SPIN_PRODUCT === 0) return "SUPER SPIN is coming soon!";
+	if (paidRandomOk === false) return "SUPER SPIN is not available for your account.";
+	const { five, blue } = unlocks.superPools();
+	if (five.size() === 0 && blue.size() === 0) return "You already have every 5-star and blue-star hero!";
+	return undefined;
 };
 const home = new Home(playerGui, {
 	name: () => player.DisplayName,
@@ -115,20 +129,32 @@ const home = new Home(playerGui, {
 			saved.fav = id;
 			sendPrefs();
 		},
-		blocked: () => (unlocks.spins() < SUPER_SPIN_PRICE ? `A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!` : undefined),
+		costText: `${SUPER_SPIN_ROBUX} ROBUX PER SPIN`,
+		blocked: () => superBlocked(),
 		roll: (done) => {
 			spinReply = done;
 			send("superspin");
+			// Roblox's purchase prompt: closed without buying = no spin; bought = the server sends the hero.
 			const mine = done;
-			task.delay(8, () => {
+			const conn = MarketplaceService.PromptProductPurchaseFinished.Connect((userId, productId, bought) => {
+				if (userId !== player.UserId || productId !== SUPER_SPIN_PRODUCT) return;
+				conn.Disconnect();
+				if (!bought && spinReply === mine) {
+					spinReply = undefined;
+					mine(undefined, "Purchase cancelled.");
+				}
+			});
+			task.delay(120, () => {
+				conn.Disconnect();
 				if (spinReply === mine) {
 					spinReply = undefined;
-					mine(undefined, "The spin timed out. Try again.");
+					mine(undefined, "The purchase timed out. Try again.");
 				}
 			});
 		},
 	},
 	market: {
+		superBlocked: () => superBlocked(),
 		spins: () => unlocks.spins(),
 		pool: () => unlocks.pool(),
 		fav: () => menu.fav(),

@@ -5,7 +5,7 @@
 
 import { TweenService } from "@rbxts/services";
 import { heroOf } from "shared/gen/game";
-import { priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRICE } from "shared/market";
+import { priceOf, SUPER_BLUE_CHANCE, SUPER_SPIN_PRODUCT, SUPER_SPIN_ROBUX } from "shared/market";
 import { showHeroInfo } from "./heroinfo";
 import { border, box, corner, cssButton, hex, label, make, pad, portrait, scroller, shadow } from "./kit";
 import { starsOf, starText, TIERS } from "./spin";
@@ -18,8 +18,10 @@ export interface MarketActions {
 	buy: (id: string, done: (hero: string | undefined, why?: string) => void) => void;
 	fav: () => string;
 	equip: (id: string) => void;
-	/** Open the SUPER SPIN machine (5-star or better, 10% blue-star). */
+	/** Open the SUPER SPIN machine (5-star or better, 10% blue-star; Robux). */
 	superSpin: () => void;
+	/** Why a SUPER SPIN can't be bought now, or undefined. */
+	superBlocked: () => string | undefined;
 }
 
 const W = 1280;
@@ -58,7 +60,7 @@ export class MarketScreen {
 		fit();
 
 		// Header.
-		label(this.stage, "SPEND YOUR SPINS: A SUPER SPIN OR THE HERO YOU WANT", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
+		label(this.stage, "SUPER SPIN FOR ROBUX, OR SPEND SPINS ON THE HERO YOU WANT", 10, "#a8acc8", { Position: UDim2.fromOffset(CX - 300, 14), Size: UDim2.fromOffset(600, 16), ZIndex: Z + 4 });
 		const title = label(this.stage, "MARKET", 30, "#ffe27a", { Position: UDim2.fromOffset(CX - 300, 34), Size: UDim2.fromOffset(600, 50), TextWrapped: false, ZIndex: Z + 4 });
 		shadow(title, 0, 4, "#000000");
 
@@ -113,14 +115,15 @@ export class MarketScreen {
 			"#ffffff",
 			{ Position: UDim2.fromOffset(24, 58), Size: UDim2.fromOffset(820, 30), TextXAlignment: Enum.TextXAlignment.Left, RichText: true, ZIndex: Z + 4 },
 		);
-		const btn = cssButton(ban, `${SUPER_SPIN_PRICE} SPINS`, { size: UDim2.fromOffset(220, 60), font: 15, bg: "#3ae0ff", color: "#06222e", border: "#0a6a8a", borderW: 4, radius: 10, shadow: 5 });
+		const btn = cssButton(ban, SUPER_SPIN_PRODUCT === 0 ? "SOON" : `${SUPER_SPIN_ROBUX} ROBUX`, { size: UDim2.fromOffset(220, 60), font: 15, bg: "#3ae0ff", color: "#06222e", border: "#0a6a8a", borderW: 4, radius: 10, shadow: 5 });
 		const holder = btn.Parent as Frame;
 		holder.AnchorPoint = new Vector2(1, 0.5);
 		holder.Position = new UDim2(1, -26, 0.5, -2);
 		holder.ZIndex = Z + 5;
 		for (const d of holder.GetDescendants()) if (d.IsA("GuiObject")) d.ZIndex = Z + 5;
 		btn.Activated.Connect(() => {
-			if (this.act.spins() < SUPER_SPIN_PRICE) return this.say(`A SUPER SPIN costs ${SUPER_SPIN_PRICE} spins. Win games to get more!`);
+			const why = this.act.superBlocked();
+			if (why !== undefined) return this.say(why);
 			this.act.superSpin();
 		});
 	}

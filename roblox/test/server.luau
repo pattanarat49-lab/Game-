@@ -31,6 +31,15 @@ _G.__EXTRA.os = setmetatable({ time = function() return now end }, { __index = o
 S.TeleportService = { TeleportInitFailed = signal(), TeleportAsync = function() error("no teleports in a test") end }
 S.MemoryStoreService = { GetSortedMap = function() error("no memory stores in a test (not published)") end }
 S.HttpService = { GenerateGUID = function() return "guid" end }
+local prompted = {}
+S.MarketplaceService = { PromptProductPurchase = function(_, p, id) table.insert(prompted, { p = p, id = id }) end, PromptProductPurchaseFinished = signal() }
+S.PolicyService = { GetPolicyInfoForPlayerAsync = function(_, p) return { ArePaidRandomItemsRestricted = p.Name == "Rex" } end }
+_G.__EXTRA.Enum = _G.__EXTRA.Enum or { ProductPurchaseDecision = { NotProcessedYet = "NotProcessedYet", PurchaseGranted = "PurchaseGranted" } }
+local Enum = _G.__EXTRA.Enum
+local byId = {}
+S.Players.GetPlayerByUserId = function(_, id) return byId[id] end
+-- A product id for the SUPER SPIN (the real one is set in shared/market.ts once made).
+T.require(T.shared.market).SUPER_SPIN_PRODUCT = 777
 S.RunService = { Heartbeat = signal(), IsStudio = function() return false end, IsRunning = function() return false end, IsClient = function() return false end }
 
 S.ServerScriptService = T.node("ServerScriptService", nil, nil, "Folder")
@@ -238,6 +247,7 @@ assert(sent[carol][#sent[carol]].data.error, "carol bought with no spins")
 -- SUPER SPIN: 10 spins for a 5-star or blue-star hero; blue-star heroes never in the starter offer.
 local market = T.require(T.shared.market)
 local erin = player(6, "Erin")
+byId[6] = erin
 S.Players.PlayerAdded:Fire(erin)
 tick(0.1)
 local eoffer = string.split(erin:GetAttribute("offer"), ",")
@@ -246,12 +256,35 @@ remote.OnServerEvent:Fire(erin, "starters", { eoffer[1], eoffer[2], eoffer[3] })
 remote.OnServerEvent:Fire(erin, "buy", "saitama")
 assert(sent[erin][#sent[erin]].data.error, "bought a blue-star hero")
 remote.OnServerEvent:Fire(erin, "superspin")
+assert(#prompted == 1 and prompted[1].p == erin and prompted[1].id == 777, "super spin did not prompt the purchase")
+local R = S.MarketplaceService.ProcessReceipt
+assert(R({ ProductId = 1, PlayerId = 6, PurchaseId = "x" }) == Enum.ProductPurchaseDecision.NotProcessedYet, "granted an unknown product")
+local n0 = #string.split(erin:GetAttribute("owned"), ",")
+assert(R({ ProductId = 777, PlayerId = 6, PurchaseId = "p1" }) == Enum.ProductPurchaseDecision.PurchaseGranted, "receipt not granted")
 local sp = sent[erin][#sent[erin]]
 assert(sp.kind == "spun" and sp.data.hero, "super spin failed: " .. tostring(sp.data.error))
 assert(market.tierOf(sp.data.hero) >= 5, "super spin gave less than 5 stars: " .. sp.data.hero)
-assert(erin:GetAttribute("spins") == 0, "super spin did not cost 10")
-remote.OnServerEvent:Fire(erin, "superspin")
-assert(sent[erin][#sent[erin]].data.error, "super spin with no spins")
+assert(#string.split(erin:GetAttribute("owned"), ",") == n0 + 1, "super spin hero not owned")
+-- The same receipt again gives nothing more.
+assert(R({ ProductId = 777, PlayerId = 6, PurchaseId = "p1" }) == Enum.ProductPurchaseDecision.PurchaseGranted, "repeat receipt refused")
+assert(#string.split(erin:GetAttribute("owned"), ",") == n0 + 1, "repeat receipt granted twice")
+-- Blue odds ~10%: many receipts on a fresh copy of the pools.
+local blue = 0
+for i = 1, 400 do
+	R({ ProductId = 777, PlayerId = 6, PurchaseId = "q" .. i })
+	local h = sent[erin][#sent[erin]].data.hero
+	if h and market.isBlue(h) then blue += 1 end
+	if not h then break end
+end
+-- Restricted players are never prompted.
+local rex = player(7, "Rex")
+S.Players.PlayerAdded:Fire(rex)
+tick(0.1)
+local roffer = string.split(rex:GetAttribute("offer"), ",")
+remote.OnServerEvent:Fire(rex, "starters", { roffer[1], roffer[2], roffer[3] })
+remote.OnServerEvent:Fire(rex, "superspin")
+assert(#prompted == 1 and sent[rex][#sent[rex]].data.error, "restricted player was offered a paid random item")
+print("super spin: blue-star draws", blue, "until the pools ran out")
 print("super spin: erin got", sp.data.hero, "tier", market.tierOf(sp.data.hero))
 print("market: dave bought", want, "spins", spins1, "->", dave:GetAttribute("spins"))
 S.RunService.IsStudio = function() return false end

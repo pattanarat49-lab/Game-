@@ -25,6 +25,8 @@ export interface SpinActions {
 	blocked?: () => string | undefined;
 	/** A SUPER SPIN: its own caption, and fixed odds instead of counting the pool. */
 	title?: string;
+	/** Shown under SPIN instead of SPINS LEFT (a SUPER SPIN's price). */
+	costText?: string;
 	odds?: () => { tier: number; pct: number }[];
 }
 
@@ -310,7 +312,7 @@ export class SpinScreen {
 
 	private refreshButtons() {
 		const spins = this.act.spins();
-		this.spinsEl.Text = spins === undefined ? "FREE SPINS" : `SPINS LEFT: ${spins}`;
+		this.spinsEl.Text = this.act.costText ?? (spins === undefined ? "FREE SPINS" : `SPINS LEFT: ${spins}`);
 		this.spinBtn.Text = this.spinning ? "SKIP" : "SPIN";
 		this.spinBtn.BackgroundColor3 = hex(this.spinning ? "#3ad86a" : "#ffd23f");
 		(this.spinBtn.FindFirstChildWhichIsA("UIStroke") as UIStroke).Color = hex(this.spinning ? "#1d7a38" : "#8a5a12");

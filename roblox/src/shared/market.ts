@@ -16,8 +16,15 @@ export const tierOf = (id: string) => (isBlue(id) ? 6 : math.clamp(math.floor(he
 export const MARKET_PRICE: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 5, 5: 8 };
 export const priceOf = (id: string) => MARKET_PRICE[math.min(tierOf(id), 5)];
 
-/** SUPER SPIN: its price in spins, and the chance of a blue-star hero (else a 5-star). */
-export const SUPER_SPIN_PRICE = 10;
+/**
+ * SUPER SPIN: bought with Robux (user 2026-12-13: 100 Robux), as a Developer Product of the game.
+ * SUPER_SPIN_PRODUCT = its product id from Creator Hub (0 = not made yet: the button says SOON).
+ * Paid random item rules: the odds are shown before buying, and players whose policy restricts paid
+ * random items can't buy it (checked on the server).
+ */
+export const SUPER_SPIN_ROBUX = 100;
+export const SUPER_SPIN_PRODUCT = 0;
+/** The chance of a blue-star hero (else a 5-star). */
 export const SUPER_BLUE_CHANCE = 0.1;
 
 /** What a normal spin, the starter offer or the shop can give: everything but blue-star heroes. */
