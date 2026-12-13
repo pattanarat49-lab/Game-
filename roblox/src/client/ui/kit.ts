@@ -3,6 +3,7 @@
 // so the web game's numbers (font sizes, paddings, borders) carry over as they are.
 
 import { HERO_RECTS, MAP_RECTS } from "shared/uiatlas";
+import { SPRITES } from "shared/sprites";
 import { paintSprite } from "../sprites";
 import { ASSETS } from "./assets";
 
@@ -141,9 +142,16 @@ export function frame9(parent: GuiObject, light = false, width = 18): ImageLabel
  * A hero's portrait as the web game shows it (its 8:9 canvas, feet on the bottom), filling `parent`'s width.
  * `fitHeight`: fill the height instead (CSS `height: 100%`).
  */
+/**
+ * Heroes whose picture changed after the uploaded atlas was made: their portrait is drawn from the
+ * in-game picture (Frames) so it matches, until a new atlas is uploaded.
+ */
+const NEW_PICTURES = new Set(["piarre", "joyboy"]);
+
 export function portrait(parent: GuiObject, hero: string, mirrored = false, fitHeight = false): GuiObject {
-	const r = HERO_RECTS[hero];
-	const aspect = r ? r[2] / r[3] : 8 / 9;
+	const fresh = NEW_PICTURES.has(hero) && SPRITES[hero] !== undefined;
+	const r = fresh ? undefined : HERO_RECTS[hero];
+	const aspect = r ? r[2] / r[3] : fresh ? SPRITES[hero].w / SPRITES[hero].h : 8 / 9;
 	// The biggest 8:9 box that fits the parent, feet on its bottom edge (`fitHeight` is the same thing:
 	// callers size the parent to the picture's shape either way).
 	const holder = box(parent, { Size: UDim2.fromScale(1, 1), AnchorPoint: new Vector2(0.5, 1), Position: UDim2.fromScale(0.5, 1), ZIndex: parent.ZIndex, Name: "Portrait" });
@@ -162,6 +170,8 @@ export function portrait(parent: GuiObject, hero: string, mirrored = false, fitH
 			},
 			holder,
 		);
+	} else if (fresh) {
+		paintSprite(holder, hero, mirrored);
 	} else {
 		// No atlas yet: the Frame-drawn sprite (the same picture, without the canvas padding).
 		const inner = box(holder, { Size: UDim2.fromScale(0.75, 0.75), AnchorPoint: new Vector2(0.5, 1), Position: UDim2.fromScale(0.5, 1), ZIndex: parent.ZIndex });
