@@ -517,9 +517,11 @@ RunService.RenderStepped.Connect((dt) => {
 		controls.me = me
 			? { x: (mine ?? f).X, y: (mine ?? f).Y, hero: me[P.hero] as string, skillCd: me[P.skillCd] as number, skill2Cd: me[P.skill2Cd] as number, dashCd: me[P.dashCd] as number, dead: ((me[P.flags] as number) & FLAG.dead) !== 0 }
 			: undefined;
-		// Touch auto-aim: the nearest foe (hero or monster).
+		// Touch auto-aim: the nearest foe (hero or monster) that is on our screen and not hidden from us
+		// (tall grass, VANISH...: only foes the world view actually draws).
 		let best: Vector2 | undefined;
 		let bestD = 1e9;
+		const onScreen = (x: number, y: number) => math.abs(x - f.X) <= viewW / 2 && math.abs(y - f.Y) <= viewH / 2;
 		if (me) {
 			const mx = me[P.x] as number;
 			const my = me[P.y] as number;
@@ -528,10 +530,12 @@ RunService.RenderStepped.Connect((dt) => {
 				if (r[P.id] === last.you || r[P.owner] === last.you || ((r[P.flags] as number) & FLAG.dead) !== 0) continue;
 				if (last.stage === "classic" && r[P.team] === myTeam) continue;
 				if (last.stage === "pve" && !(r[P.id] === "bot" || r[P.owner] === "bot")) continue;
+				if (!world.shows(r[P.id] as string) || !onScreen(r[P.x] as number, r[P.y] as number)) continue;
 				const d = math.sqrt(((r[P.x] as number) - mx) ** 2 + ((r[P.y] as number) - my) ** 2);
 				if (d < bestD) [bestD, best] = [d, new Vector2(r[P.x] as number, r[P.y] as number)];
 			}
 			for (const e of last.enemies) {
+				if (!onScreen(e[2] as number, e[3] as number)) continue;
 				const d = math.sqrt(((e[2] as number) - mx) ** 2 + ((e[3] as number) - my) ** 2);
 				if (d < bestD) [bestD, best] = [d, new Vector2(e[2] as number, e[3] as number)];
 			}
@@ -553,6 +557,11 @@ RunService.RenderStepped.Connect((dt) => {
 			input.t = os.clock() * 1000;
 			input.lag = (INTERP_DELAY + player.GetNetworkPing()) * 1000;
 		}
+		// Our screen, so the server's lock-on skills only pick foes we can see.
+		input.viewX = f.X;
+		input.viewY = f.Y;
+		input.viewW = viewW;
+		input.viewH = viewH;
 		if (buttons !== lastSent || sendTimer <= 0) {
 			send("input", input);
 			lastSent = buttons;

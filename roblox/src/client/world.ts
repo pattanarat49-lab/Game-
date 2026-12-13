@@ -237,6 +237,12 @@ export class WorldView {
 	private arena = new Instance("Folder");
 	private arenaKey = "";
 	private heroes = new Map<string, HeroView>();
+	/** Heroes drawn on the last snapshot (foes in tall grass, VANISH, fog... are left out). */
+	private shown = new Set<string>();
+	/** Is this hero drawn for us (auto-aim only picks heroes we can see)? */
+	shows(id: string): boolean {
+		return this.shown.has(id);
+	}
 	private enemies = new Map<string, ThingView>();
 	private bullets = new Map<string, ThingView>();
 	private storm?: Part[];
@@ -407,6 +413,7 @@ export class WorldView {
 		this.jumpPads = map?.pads?.filter((d) => d.kind === "jump") ?? [];
 
 		const seen = new Set<string>();
+		this.shown = seen;
 		for (const r of snap.players) {
 			const id = r[P.id] as string;
 			const flags = r[P.flags] as number;

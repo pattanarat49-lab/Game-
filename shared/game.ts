@@ -2117,6 +2117,11 @@ export interface PlayerInput {
   warp?: number;
   /** The sender's clock (ms) when it was at x, y; other players use it to replay the path evenly. */
   t?: number;
+  /** What the player's screen shows (world px: centre x/y, width, height). Auto-aim / lock-on skills only pick foes inside it. */
+  viewX?: number;
+  viewY?: number;
+  viewW?: number;
+  viewH?: number;
 }
 
 export const EMPTY_INPUT: PlayerInput = {

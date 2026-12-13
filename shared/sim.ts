@@ -1606,7 +1606,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     let best = Infinity;
     let out: { key: string; x: number; y: number } | undefined;
     this.state.players.forEach((v, vid) => {
-      if (v.dead || !this.isFoe(id, vid) || this.hidden(v, id) || Math.hypot(v.x - p.x, v.y - p.y) > radius) return;
+      if (v.dead || !this.isFoe(id, vid) || this.hidden(v, id) || this.inGrassFrom(p, v) || !this.onScreen(id, v.x, v.y) || Math.hypot(v.x - p.x, v.y - p.y) > radius) return;
       if (v.hp < best) [best, out] = [v.hp, { key: `p:${vid}`, x: v.x, y: v.y }];
     });
     return out;
@@ -2292,6 +2292,13 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       charge2: Math.min(CHARGE_FULL, Math.max(0, Number(input.charge2) || 0)),
       reach: Math.min(1, Math.max(0, Number.isFinite(input.reach) ? Number(input.reach) : 1)),
     };
+    // The player's screen (auto-aim / lock-on only picks foes on it).
+    if (Number.isFinite(input.viewW) && Number.isFinite(input.viewH) && Number.isFinite(input.viewX) && Number.isFinite(input.viewY)) {
+      brain.input.viewX = Number(input.viewX);
+      brain.input.viewY = Number(input.viewY);
+      brain.input.viewW = Number(input.viewW);
+      brain.input.viewH = Number(input.viewH);
+    }
     brain.lag = Math.min(MAX_LAG_COMP, Math.max(0, Number(input.lag) || 0) / 1000);
     const p = this.state.players.get(id);
     if (p && Number.isFinite(input.x) && Number.isFinite(input.y) && input.warp === p.warp) {
@@ -4579,7 +4586,7 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
     let ty = 0;
     const consider = (key: string, x: number, y: number) => {
       const d = Math.hypot(x - p.x, y - p.y);
-      if (d > radius || d >= best) return;
+      if (d > radius || d >= best || !this.onScreen(id, x, y)) return;
       let diff = Math.atan2(y - p.y, x - p.x) - p.aim;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       if (!anyDirection && Math.abs(diff) > LATCH_CONE && d > 30) return;
@@ -4589,9 +4596,22 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
       if (!ENEMIES[e.kind as EnemyKind].block) consider(eid, e.x, e.y);
     });
     this.state.players.forEach((v, vid) => {
-      if (!v.dead && this.isFoe(id, vid) && !this.hidden(v, id)) consider(`p:${vid}`, v.x, v.y);
+      if (!v.dead && this.isFoe(id, vid) && !this.hidden(v, id) && !this.inGrassFrom(p, v)) consider(`p:${vid}`, v.x, v.y);
     });
     return pick ? { key: pick, x: tx, y: ty } : undefined;
+  }
+
+  /** Classic: a foe hiding in tall grass can't be seen (or locked onto) unless the looker is in the same patch. */
+  private inGrassFrom(looker: P, v: P): boolean {
+    return this.classic && !seesInto(this.area as ClassicMap, looker.x, looker.y, v.x, v.y);
+  }
+
+  /** Is (x, y) on the screen of the player behind `id` (a summon uses its owner's)? Bots and old clients send no view: anything goes. */
+  private onScreen(id: string, x: number, y: number): boolean {
+    const root = this.rootOf(id) ?? id;
+    const inp = this.brains.get(root)?.input;
+    if (!inp || inp.viewW === undefined || inp.viewH === undefined || inp.viewX === undefined || inp.viewY === undefined) return true;
+    return Math.abs(x - inp.viewX) <= inp.viewW / 2 && Math.abs(y - inp.viewY) <= inp.viewH / 2;
   }
 
   /** Clinging on: ride along with the target and bite it every LATCH_TICK, healing what we drink. */

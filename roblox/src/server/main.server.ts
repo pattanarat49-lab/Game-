@@ -197,6 +197,11 @@ remote.OnServerEvent.Connect((player, kind, data) => {
 			y: n("y", -1e5, 1e5),
 			warp: n("warp", 0, 1e9),
 			t: n("t", 0, 1e12),
+			// The player's screen: auto-aim / lock-on skills only pick foes on it.
+			viewX: n("viewX", -1e5, 1e5),
+			viewY: n("viewY", -1e5, 1e5),
+			viewW: n("viewW", 40, 1e5),
+			viewH: n("viewH", 40, 1e5),
 		});
 	} else if (kind === "pick" && typeIs(data, "string")) {
 		const hero = validHero(data);
