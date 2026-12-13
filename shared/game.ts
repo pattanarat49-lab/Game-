@@ -1744,10 +1744,20 @@ const REMOVED_HEROES: HeroId[] = ["swordgod", "yaotsu", "badigadi",
   // removed 2026-10-08 (user)
   "golem", "cc", "levi", "yami", "emilia", "cryomancer", "ainz", "rengoku", "lancer", "lelouch",
 ];
-export const HERO_IDS = [
+/**
+ * Removed after the skill cast looks were handed out (shared/skillfx.ts): they leave the pick list, but the
+ * looks are still handed out as if they were there, so no other hero's skill effect changes.
+ */
+const REMOVED_KEEP_LOOKS: HeroId[] = [
+  // removed 2026-12-13 (user): Divergent Fist
+  "yuji",
+];
+/** Pickable heroes plus the ones in REMOVED_KEEP_LOOKS, in pick-list order: the order skill looks are handed out in. */
+export const LOOK_HERO_IDS = [
   ...PVP_RANKING,
   ...(Object.keys(HEROES) as HeroId[]).filter((id) => !PVP_RANKING.includes(id)),
 ].filter((id) => !HEROES[id].summon && !HEROES[id].formOf && !REMOVED_HEROES.includes(id));
+export const HERO_IDS = LOOK_HERO_IDS.filter((id) => !REMOVED_KEEP_LOOKS.includes(id));
 
 /**
  * Balance pass (user request 2026-10-03): everything a hero (and its summons) hits for is multiplied by this.

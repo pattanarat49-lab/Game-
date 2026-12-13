@@ -5,7 +5,7 @@
 // hero's two skills always get different motifs. The client draws them (client/src/heroFx.ts playHeroCastFx)
 // in the hero's own colours. Shared so the Roblox port hands out exactly the same looks.
 
-import { HERO_IDS, heroOf, SkillDef } from "./game";
+import { LOOK_HERO_IDS, heroOf, SkillDef } from "./game";
 
 export type CastMotif =
   | "nova" // rays bursting out all round
@@ -115,7 +115,7 @@ function build(): Map<string, SkillLook> {
   const out = new Map<string, SkillLook>();
   const motifUse = new Map<string, number>();
   const pairUse = new Set<string>();
-  for (const id of HERO_IDS as string[]) {
+  for (const id of LOOK_HERO_IDS as string[]) {
     const hero = heroOf(id);
     let first: CastMotif | undefined;
     const slots: [number, SkillDef | undefined][] = [[1, hero.skill], [2, hero.skill2]];
