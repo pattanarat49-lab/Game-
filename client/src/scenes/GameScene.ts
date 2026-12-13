@@ -148,6 +148,8 @@ interface Effect {
   life: number;
   /** Stays on this player as they move (GATLING PUNCH). */
   follow?: PlayerView;
+  /** RUBBER GIANT's FIST BARRAGE: the user's flying-fist frames are drawn instead of the small fists. */
+  giant?: boolean;
   /** A dash's trail: goes through walls (everything else fired stops at the first wall). */
   through?: boolean;
   /** The full length before walls cut it short. */
@@ -271,6 +273,12 @@ const SPHINX_SAND = [0xf4e2b0, 0xe6c88a, 0xd8b070, 0xc49a5a, 0xa87c44];
 const METEOR_AFTER = 2.6; // seconds the blast, smoke and scorch last after impact
 const METEOR_FROM_X = -170; // where it comes from, relative to the spot
 const METEOR_FROM_Y = -320;
+// RUBBER GIANT (joyboygiant): the user's flying-fist GIF (120x79 frames) and the steam rising off him.
+const GEAR_FIST_FRAMES = 9;
+const GEAR_FIST_EVERY = 0.12; // a new fist this often during FIST BARRAGE
+const GEAR_FIST_FLY = 0.2; // seconds a fist takes to reach the end of the lane
+const GEAR_FIST_SCALE = 0.42; // ~50px long on the map
+const GIANT_STEAM = 16; // puffs of steam rising off him at once
 const SPIRIT_LIFE = 4; // the buff's 4s (heroes2.ts madara SPIRIT ARMOR)
 const SPIRIT_SCALE = 1; // 64x48 picture: a bit bigger than the hero, its head above his
 const SPIRIT_ALPHA = 0.5; // medium see-through
@@ -1655,6 +1663,30 @@ export class GameScene extends Phaser.Scene {
             view.bar.fillStyle(0xffd23f, 1).fillRect(sw.x - tx * 0.7 - 1, sw.y - ty * 0.7 - 1, 3, 3);
           }
         }
+        if (p.hero === "joyboygiant") {
+          // RUBBER GIANT: steam keeps rising off his body, puffing up, drifting and thinning out as it climbs.
+          const now = this.time.now / 1000;
+          for (let i = 0; i < GIANT_STEAM; i++) {
+            const life = 1.3 + (i % 4) * 0.2;
+            const cyc = now / life + i / GIANT_STEAM;
+            const n = Math.floor(cyc);
+            const t = cyc - n;
+            const h1 = Math.sin((n + 1) * 12.9898 + i * 78.233) * 43758.5453;
+            const r1 = h1 - Math.floor(h1); // where on his body this puff starts (stays put for its whole life)
+            const h2 = Math.sin((n + 1) * 39.346 + i * 11.135) * 24634.6345;
+            const r2 = h2 - Math.floor(h2);
+            const side = r1 < 0.5 ? -1 : 1;
+            const sx = body.x + side * (4 + r2 * 13) * k;
+            const sy = body.y - (6 + r1 * 30) * k;
+            const px = sx + side * t * 7 * k + Math.sin(t * 5 + i) * 3 * k;
+            const py = sy - t * 26 * k;
+            const rad = (1.5 + t * 4.5 + r2 * 1.5) * k;
+            const a = Math.min(1, t / 0.15) * (1 - t) * 0.55;
+            view.bar.fillStyle(0xb8acc8, a * 0.8).fillCircle(px + rad * 0.3, py + rad * 0.35, rad); // shade under the puff
+            view.bar.fillStyle(0xf4f0fa, a).fillCircle(px, py, rad);
+            view.bar.fillStyle(0xffffff, a * 0.9).fillCircle(px - rad * 0.3, py - rad * 0.3, rad * 0.5);
+          }
+        }
         if (skill2?.kind === "rubberpunch") {
           // RUBBER PUNCH: the arm stretches all the way to the fist.
           state.bullets.forEach((b: any, bid: string) => {
@@ -2195,10 +2227,25 @@ export class GameScene extends Phaser.Scene {
       case "swap": // a quick flourish as the weapon changes hands
         this.sparks.explode(6, x, y);
         break;
-      case "gatling":
-        this.effects.push({ kind: "gatling", x, y, aim, range: skill.radius, arc: skill.width ?? 40, age: 0, life: skill.duration ?? 1, follow: view });
+      case "gatling": {
+        const giant = view?.heroId === "joyboygiant";
+        this.effects.push({ kind: "gatling", x, y, aim, range: skill.radius, arc: skill.width ?? 40, age: 0, life: skill.duration ?? 1, follow: view, giant });
         cam.shake(150, 0.005);
+        if (giant) {
+          // RUBBER GIANT: a volley of the user's flying fists (gearfist_0..8) shoots down the lane.
+          const n = Math.max(1, Math.round((skill.duration ?? 1) / GEAR_FIST_EVERY));
+          this.playGiantFist(x, y - 6, aim, skill.radius, skill.width ?? 40, view);
+          this.time.addEvent({
+            delay: GEAR_FIST_EVERY * 1000,
+            repeat: n - 2,
+            callback: () => {
+              const b = view?.body.active ? view.body : undefined;
+              this.playGiantFist(b ? b.x : x, b ? b.y - 11 : y - 6, aim, skill.radius, skill.width ?? 40, view);
+            },
+          });
+        }
         break;
+      }
       case "portal":
         this.effects.push({ kind: "muzzle", x, y, aim, range: 12, arc: 0, age: 0, life: 0.12 });
         break;
@@ -2570,8 +2617,8 @@ export class GameScene extends Phaser.Scene {
           { x: e.x + cos * e.range + sin * w, y: e.y + sin * e.range - cos * w },
           { x: e.x + sin * w, y: e.y - cos * w },
         ];
-        g.fillStyle(0xffd400, 0.12).fillPoints(lane, true);
-        for (let k = 0; k < 7; k++) {
+        if (!e.giant) g.fillStyle(0xffd400, 0.12).fillPoints(lane, true);
+        for (let k = 0; k < (e.giant ? 0 : 7); k++) {
           const d = 10 + Math.random() * (e.range - 10);
           const off = (Math.random() - 0.5) * e.arc * 0.9;
           const fx = e.x + cos * d - sin * off;
@@ -2884,6 +2931,33 @@ export class GameScene extends Phaser.Scene {
         frame++;
         if (frame >= frames) img.destroy();
         else img.setTexture(`${name}_${frame}`);
+      },
+    });
+  }
+
+  /**
+   * RUBBER GIANT's FIST BARRAGE: one of the user's flying fists (gearfist_0..8, fist at 75% across the frame)
+   * shoots from him down the lane, flicking through its frames, then fades where it lands.
+   */
+  private playGiantFist(x: number, y: number, aim: number, len: number, width: number, view?: PlayerView) {
+    const cos = Math.cos(aim);
+    const sin = Math.sin(aim);
+    const off = (Math.random() - 0.5) * width * 0.7;
+    const sx = x + cos * 8 - sin * off * 0.3;
+    const sy = y + sin * 8 + cos * off * 0.3;
+    const reach = len * (0.8 + Math.random() * 0.2);
+    let frame = Math.floor(Math.random() * GEAR_FIST_FRAMES);
+    const img = this.add.image(sx, sy, `gearfist_${frame}`).setOrigin(0.75, 0.5).setRotation(aim).setFlipY(cos < 0);
+    img.setScale(GEAR_FIST_SCALE * 0.7).setDepth(955);
+    this.tweens.add({ targets: img, x: x + cos * reach - sin * off, y: y + sin * reach + cos * off, scale: GEAR_FIST_SCALE, duration: GEAR_FIST_FLY * 1000, ease: "Quad.easeOut" });
+    this.tweens.add({ targets: img, alpha: 0, delay: GEAR_FIST_FLY * 1000, duration: 90, onComplete: () => img.destroy() });
+    this.time.addEvent({
+      delay: 45,
+      repeat: Math.ceil((GEAR_FIST_FLY + 0.09) / 0.045),
+      callback: () => {
+        if (!img.active) return;
+        frame = (frame + 1) % GEAR_FIST_FRAMES;
+        img.setTexture(`gearfist_${frame}`);
       },
     });
   }
