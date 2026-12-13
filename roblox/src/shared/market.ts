@@ -23,7 +23,7 @@ export const priceOf = (id: string) => MARKET_PRICE[math.min(tierOf(id), 5)];
  * random items can't buy it (checked on the server).
  */
 export const SUPER_SPIN_ROBUX = 100;
-export const SUPER_SPIN_PRODUCT = 3744871290;
+export const SUPER_SPIN_PRODUCT: number = 3744871290;
 /** The chance of a blue-star hero (else a 5-star). */
 export const SUPER_BLUE_CHANCE = 0.1;
 
