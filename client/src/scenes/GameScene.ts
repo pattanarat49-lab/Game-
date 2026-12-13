@@ -4635,6 +4635,71 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * BLAZE SPEAR's burning ground (user 2026-12-13: "make it look like real, pretty fire"): no ring or circle,
+   * just scorched earth with glowing coals, a crowd of flickering flame tongues of different sizes that flare
+   * up, sway and die down, embers rising off them and thin smoke drifting up, all burning out at the end.
+   */
+  private drawBlazeField(floor: Phaser.GameObjects.Graphics, sky: Phaser.GameObjects.Graphics, z: any, now: number) {
+    const r = z.radius;
+    const age = z.maxLife - z.life;
+    const life = Math.min(1, age / 0.3) * Math.min(1, z.life / 0.7); // flares up, then burns out
+    if (life <= 0.01) return;
+    const rnd = (i: number) => {
+      const v = Math.sin(i * 127.1 + (z.x | 0) * 0.37 + (z.y | 0) * 0.71) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const spot = (i: number, spread = 0.85) => {
+      const a = rnd(i) * Math.PI * 2;
+      const d = Math.sqrt(rnd(i + 31)) * r * spread;
+      return { x: z.x + Math.cos(a) * d, y: z.y + Math.sin(a) * d * 0.8 };
+    };
+    // scorched ground: dark ragged patches (overlapping blotches, so no clean edge)
+    for (let i = 0; i < 9; i++) {
+      const p = spot(i + 100, 0.7);
+      floor.fillStyle(0x1a0c06, 0.32 * life).fillCircle(p.x, p.y, r * (0.22 + 0.18 * rnd(i + 140)));
+    }
+    // heat glow under the fire, uneven and breathing
+    for (let i = 0; i < 6; i++) {
+      const p = spot(i + 200, 0.6);
+      const breathe = 0.7 + 0.3 * Math.sin(now / 260 + i * 1.7);
+      floor.fillStyle(0xff5a10, 0.1 * life * breathe).fillCircle(p.x, p.y, r * (0.25 + 0.15 * rnd(i + 230)));
+    }
+    // glowing coals
+    for (let i = 0; i < 16; i++) {
+      const p = spot(i + 300, 0.9);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 140 + i * 2.3);
+      floor.fillStyle(pulse > 0.6 ? 0xffc040 : 0xff4010, (0.5 + 0.4 * pulse) * life).fillCircle(p.x, p.y, 1 + rnd(i + 330));
+    }
+    // the flames, back to front so nearer tongues cover farther ones
+    const flames: { x: number; y: number; i: number }[] = [];
+    for (let i = 0; i < 15; i++) flames.push({ ...spot(i), i });
+    flames.sort((a, b) => a.y - b.y);
+    for (const f of flames) {
+      const i = f.i;
+      const big = 0.55 + 0.45 * rnd(i + 50);
+      const flick = 0.72 + 0.18 * Math.sin(now / 75 + i * 1.9) + 0.1 * Math.sin(now / 33 + i * 4.1);
+      const h = 26 * big * flick * life;
+      const w = 6.5 * big * (0.85 + 0.15 * life);
+      const sway = Math.sin(now / 170 + i * 2.7) * 3.5 + Math.sin(now / 61 + i) * 1.2;
+      this.flame(sky, f.x, f.y, h, w, sway, 0.92 * life);
+    }
+    // embers rising off the fire, cooling as they go
+    for (let i = 0; i < 18; i++) {
+      const k = (now / 1100 + rnd(i + 400)) % 1;
+      const p = spot(i + 420, 0.8);
+      const ex = p.x + Math.sin(k * 6 + i) * 5;
+      const ey = p.y - 8 - 34 * k;
+      sky.fillStyle(k < 0.35 ? 0xffe070 : k < 0.7 ? 0xff8a1a : 0xc01808, 0.9 * (1 - k) * life).fillCircle(ex, ey, 1.2 * (1 - k) + 0.4);
+    }
+    // thin smoke drifting up above it all
+    for (let i = 0; i < 7; i++) {
+      const k = (now / 2200 + rnd(i + 500)) % 1;
+      const p = spot(i + 520, 0.6);
+      sky.fillStyle(0x3a302c, 0.16 * (1 - k) * life).fillCircle(p.x + Math.sin(k * 4 + i) * 6, p.y - 22 - 40 * k, 5 + 9 * k);
+    }
+  }
+
   /** A band of water along the lane from (x0, y0) at `aim`, `d` long, weaving side to side. Drawn as short thick strokes. */
   private waterBand(g: Phaser.GameObjects.Graphics, x0: number, y0: number, aim: number, d: number, phase: number, amp: number, width: number, color: number, alpha: number, segs = 14, freq = 0.055) {
     if (alpha <= 0.02 || d < 2) return;
@@ -5521,6 +5586,10 @@ export class GameScene extends Phaser.Scene {
         const keys = [0, 1, 2, 3].map((i) => `hawkcut_${first + i}`);
         const scale = (z.radius * 1.15) / this.textures.get(keys[0]).getSourceImage().width;
         this.playFrameList(keys, 55, z.x + Math.cos(a) * z.radius * 0.45, z.y - 6 + Math.sin(a) * z.radius * 0.45, a, 0.5, 0.5, scale, Math.cos(a) < 0);
+      }
+      if (z.kind.startsWith("fxf:blaze:")) {
+        this.drawBlazeField(floor, sky, z, now);
+        return;
       }
       if (drawFxZone(floor, sky, z, now)) return;
       if (this.drawNewZone(state, floor, sky, z, now, fade, id)) return;

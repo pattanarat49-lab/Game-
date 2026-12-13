@@ -145,7 +145,7 @@ const ROSTER = {
     DOMAIN_EXPANSION_SKILL,
     ["BLAZE SPEAR", 13, "a burning arrow, then the aimed ground bursts into flames for 3s.", [
       { do: "shots", n: 1, spread: 0, speed: 420, range: 200, shape: "firearrow", size: 6, color: "ff6a00", dmg: 30 },
-      { do: "field", wait: 0.4, at: 170, radius: 70, life: 3, tick: 0.5, look: "flames", color: "ff5a00", dmg: 18 },
+      { do: "field", wait: 0.4, at: 170, radius: 70, life: 3, tick: 0.5, look: "blaze", color: "ff5a00", dmg: 18 },
     ]]),
   goku: hero("fighter", "Spirit Brawler", "Martial artist", 105, punch(30, 0.4), "Fast martial-arts punches.",
     charged(["SPIRIT WAVE", 7, "hold to charge (walking 40% slower) and aim; let go for a huge blue energy beam, stronger the longer the charge.", [
