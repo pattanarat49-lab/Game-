@@ -96,7 +96,7 @@ const ODM_TEXT = "fires a wire into the wall (or rock) ahead and zips along it a
 const ODM: SkillDef = { kind: "grapple", name: "GRAPPLE HOOK", cooldown: 0.5, damage: 0, radius: 260, desc: ODM_TEXT };
 const odm: Skill = ["GRAPPLE HOOK", 0.5, ODM_TEXT, []];
 
-const DOMAIN_EXPANSION_SKILL: SkillDef = { kind: "domainx", name: "CURSED ARENA", cooldown: 20, damage: 2, radius: 220, duration: 10, desc: "locks onto the nearest foe within 220 and pulls it into his domain for 10s: both vanish from the map and nobody else can get in; inside he hits twice as hard but cannot use BLAZE SPEAR." };
+const DOMAIN_EXPANSION_SKILL: SkillDef = { kind: "domainx", name: "CURSED ARENA", cooldown: 20, damage: 2, radius: 220, duration: 10, desc: "locks onto the nearest foe within 220 and pulls it into his domain for 10s: both vanish from the map and nobody else can get in; inside he hits twice as hard, every punch is a red slash that lands on the foe anywhere in the domain, but he cannot use BLAZE SPEAR." };
 const FAKE_CLONE_SKILL: SkillDef = { kind: "fakeclone", name: "FAKE CLONE", cooldown: 10, damage: 0, radius: 220, count: 5, duration: 8, desc: "five clones of him run around him for 8s; they look just like him but deal no damage and vanish in one hit. When he uses WHIRL ORB, every clone does it too, at the same foe." };
 const PIANO_SKILL: SkillDef = { kind: "piano", name: "PIANO", cooldown: 10, damage: 60, radius: 200, count: 24, desc: "a piano appears in front of him and plays: 24 notes (C D E F G) fly out all around it one after another, each hitting very hard." };
 const SWALLOW_SKILL: SkillDef = { kind: "copyskill", name: "SWALLOW", cooldown: 10, damage: 20, radius: 180, desc: "darkness grabs the nearest foe within 180 and copies its first skill; his next E uses that skill once." };
@@ -144,7 +144,7 @@ const ROSTER = {
     // CURSED ARENA: `damage` = how much harder he hits inside; `radius` = how far the target can be.
     DOMAIN_EXPANSION_SKILL,
     ["BLAZE SPEAR", 13, "a burning arrow, then the aimed ground bursts into flames for 3s.", [
-      { do: "shots", n: 1, spread: 0, speed: 420, range: 200, shape: "spike", size: 6, color: "ff6a00", dmg: 30 },
+      { do: "shots", n: 1, spread: 0, speed: 420, range: 200, shape: "firearrow", size: 6, color: "ff6a00", dmg: 30 },
       { do: "field", wait: 0.4, at: 170, radius: 70, life: 3, tick: 0.5, look: "flames", color: "ff5a00", dmg: 18 },
     ]]),
   goku: hero("fighter", "Spirit Brawler", "Martial artist", 105, punch(30, 0.4), "Fast martial-arts punches.",
@@ -1146,7 +1146,7 @@ const TUNED: Record<string, [bal: number, win: number, stars: number]> = {
   shinra: [2.41, 49.0, 3],
   stark: [2.34, 50.0, 4],
   subaru: [5.99, 47.1, 3],
-  sukuna: [3.57, 49.0, 3],
+  sukuna: [4.64, 58.0, 5], // 5 stars, all damage x1.3 (user request 2026-12-13)
   tanjiro: [2.31, 48.0, 3],
   tengen: [2.31, 51.0, 4],
   todoroki: [3.23, 48.0, 3],

@@ -156,8 +156,10 @@ const CAST_TIME = 1.2;
 export function playHeroCastFx(scene: Phaser.Scene, heroId: string, slot: number, x: number, y: number, aim: number) {
   const s = heroFxStyle(heroId);
   const look = skillLook(heroId, slot);
-  const c1 = s.color;
-  const c2 = shiftHue(s.color, look.hue);
+  // BLAZE SPEAR is fire: its cast burns orange and yellow, not in the Cursed King's own colours.
+  const fire = heroId === "sukuna" && slot === 2;
+  const c1 = fire ? 0xff6a10 : s.color;
+  const c2 = fire ? 0xffc040 : shiftHue(s.color, look.hue);
   const core = s.core;
   const [ta, tb] = look.tex;
   const z = look.size;

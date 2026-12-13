@@ -730,7 +730,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 		"hp": "HP 315",
 		"stats": [
 			5,
-			9,
+			10,
 			6,
 			2
 		],
@@ -741,7 +741,7 @@ export const HERO_INFO: Record<string, HeroInfoText> = {
 				"key": "Q",
 				"name": "CURSED ARENA",
 				"cd": "CD 20s",
-				"text": "Locks onto the nearest foe within 220 and pulls it into his domain for 10s: both vanish from the map and nobody else can get in; inside he hits twice as hard but cannot use BLAZE SPEAR.",
+				"text": "Locks onto the nearest foe within 220 and pulls it into his domain for 10s: both vanish from the map and nobody else can get in; inside he hits twice as hard, every punch is a red slash that lands on the foe anywhere in the domain, but he cannot use BLAZE SPEAR.",
 				"num": "x2 damage inside · Lasts 10s"
 			},
 			{

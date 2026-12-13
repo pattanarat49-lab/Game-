@@ -146,7 +146,7 @@ export function frame9(parent: GuiObject, light = false, width = 18): ImageLabel
  * Heroes whose picture changed after the uploaded atlas was made: their portrait is drawn from the
  * in-game picture (Frames) so it matches, until a new atlas is uploaded.
  */
-const NEW_PICTURES = new Set(["piarre", "joyboy"]);
+const NEW_PICTURES = new Set(["piarre", "joyboy", "sukuna"]);
 
 export function portrait(parent: GuiObject, hero: string, mirrored = false, fitHeight = false): GuiObject {
 	const fresh = NEW_PICTURES.has(hero) && SPRITES[hero] !== undefined;

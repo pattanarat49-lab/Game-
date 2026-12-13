@@ -35,6 +35,7 @@ const LAYOUT: Record<string, ArtLayout> = {
   piarre: { scale: 0.52, originY: 0.97 }, // the user's boxer picture as is (43px tall with the hair, 2026-12-13)
   ripper: { scale: 0.56, originY: 0.97 }, // 50px tall
   joyboy: { scale: 0.35, originY: 0.97 }, // the user's picture as is (61px tall, 2026-12-13)
+  sukuna: { scale: 0.24, originY: 0.97 }, // the user's picture as is (92px tall, 2026-12-13)
   joyboygiant: { scale: 0.4, originY: 0.97 }, // RUBBER GIANT form picture (90x77 with smoke), a bit bigger than him
   // The Detective's chess pieces (52px and 66px tall pictures): a small pawn, a queen taller than a hero.
   pawn: { scale: 1 / 3, originY: 0.97 },

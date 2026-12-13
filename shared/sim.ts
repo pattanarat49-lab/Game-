@@ -2767,6 +2767,14 @@ export class RiftSim<P extends SimPlayer, E extends SimEnemy, B extends SimBulle
           // A 50m Titan's blows crush everything around it.
           brain.attackTimer = TITAN_ATTACK_COOLDOWN;
           this.sweep(id, p.x, p.y, 0, hero.skill.radius, Math.PI * 2, hero.skill.damage, "cut");
+        } else if (p.domain > 0 && hero.skill.kind === "domainx" && this.state.players.get(p.link)?.domain) {
+          // Inside his CURSED ARENA every blow is a red slash that lands on the foe wherever it stands.
+          const v = this.state.players.get(p.link)!;
+          if (!v.dead) {
+            this.sweep(id, v.x, v.y - 9, 0, 14, Math.PI * 2, hero.damage, hero.knock ?? "cut");
+            const a = (Math.random() - 0.5) * 1.6 + (Math.random() < 0.5 ? 0 : Math.PI / 2);
+            this.addZone(`dslash:${a.toFixed(2)}`, v.x, v.y - 10, 16, 0.35, { owner: id, every: Infinity, damage: 0 });
+          }
         } else if (hero.gun && p.mode === 1) {
           // Machine gun: a stream of small, slightly scattered bullets.
           const gun = hero.gun;

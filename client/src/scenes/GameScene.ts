@@ -200,9 +200,31 @@ const RONIN_GREEN = 0x30d060;
 const RONIN_LIGHT = 0xb8ffd0;
 const RONIN_CORE = 0xf4fff6;
 const RONIN_FLAT = 0.72; // ground circles seen from above
+/** CURSED ARENA's floor picture: its glowing ring (~98px from the centre of the 256px picture) sits on the domain's edge. */
+const DOMAIN_FLOOR_FIT = 256 / 98;
 const DEMON_LEN = 150; // DEMON CUT's dash (heroes2.ts)
 const DEMON_LIFE = 0.95;
 const CYCLONE_LIFE = 1.8;
+
+/** BLAZE SPEAR's fire (user request 2026-12-13: "make it look like real fire"): flame bits that flicker and rise off the arrow. */
+interface FireBit {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  size: number;
+}
+const FIRE_BITS_MAX = 160;
+/** A flame's colour as it cools: white-hot, yellow, orange, red, then smoke. */
+const FIRE_RAMP: [number, number][] = [
+  [0.12, 0xfff6c8],
+  [0.3, 0xffd040],
+  [0.5, 0xff8a1a],
+  [0.68, 0xff4010],
+  [0.8, 0xb01808],
+];
 
 /** Flowing Blade's skill effects (user request 2026-12-12): TIDE ROLL flowing water, DAWN DANCE a spinning cut of fire. */
 interface FlowFx {
@@ -531,6 +553,7 @@ export class GameScene extends Phaser.Scene {
   private craters: Crater[] = [];
   private roninFx: RoninFx[] = [];
   private flowFx: FlowFx[] = [];
+  private fireBits: FireBit[] = [];
   private spiritFx: SpiritFx[] = [];
   private meteorFx: MeteorFx[] = [];
   private sphinxFx: SphinxFx[] = [];
@@ -2423,6 +2446,7 @@ export class GameScene extends Phaser.Scene {
     this.drawCraterAir(g);
     this.drawRoninFx(g, dt);
     this.drawFlowFx(g, dt);
+    this.drawFireArrows(g, dt);
     this.drawSpiritFx(g, dt);
     this.drawMeteorAir(g, dt);
     this.drawSphinxAir(g, dt);
@@ -4238,24 +4262,78 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Zones for the 2026-10-06 skills (domains, the piano, kunai, blood, burns, possession). Returns false for any other kind. */
-  private drawNewZone(state: any, floor: Phaser.GameObjects.Graphics, sky: Phaser.GameObjects.Graphics, z: any, now: number, fade: number): boolean {
+  private drawNewZone(state: any, floor: Phaser.GameObjects.Graphics, sky: Phaser.GameObjects.Graphics, z: any, now: number, fade: number, zid?: string): boolean {
     const kind: string = z.kind;
     if (kind.startsWith("domainx:")) {
-      // DOMAIN EXPANSION: only the two inside see it; a shrine of red and black.
+      // DOMAIN EXPANSION: only the two inside see it. The floor is the user's picture (art/props/domainfloor.png,
+      // 2026-12-13): a ring of red cursed flames round a cracked stone floor, with rocks floating on the rim.
       const me = state.players.get(this.room!.sessionId);
-      if (!(me?.domain > 0) || !kind.split(":").includes(this.room!.sessionId)) return true;
-      const r = z.radius * Math.min(1, 0.3 + (z.maxLife - z.life) * 3);
-      floor.fillStyle(0x000000, 0.75).fillRect(0, 0, WORLD_W, WORLD_H);
-      floor.fillStyle(0x2a0008, 0.95).fillCircle(z.x, z.y, r);
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + now / 3000;
-        floor.lineStyle(2, 0x8a0010, 0.8).lineBetween(z.x, z.y, z.x + Math.cos(a) * r, z.y + Math.sin(a) * r);
+      const inside = me?.domain > 0 && kind.split(":").includes(this.room!.sessionId);
+      let img = zid ? this.zoneImages.get(zid) : undefined;
+      if (!inside) {
+        img?.setVisible(false);
+        return true;
       }
-      floor.lineStyle(4, 0xff2030, 0.9).strokeCircle(z.x, z.y, r);
-      floor.lineStyle(1, 0xffd0d0, 0.5).strokeCircle(z.x, z.y, r * 0.6);
-      // The shrine at the back.
-      sky.fillStyle(0x1a0004, 0.9).fillRect(z.x - 16, z.y - r - 4, 32, 14);
-      sky.fillStyle(0x8a0010, 1).fillTriangle(z.x - 22, z.y - r - 4, z.x + 22, z.y - r - 4, z.x, z.y - r - 18);
+      const grow = Math.min(1, 0.3 + (z.maxLife - z.life) * 3);
+      // The world outside goes dark. The dark is cut round the picture (not laid under it: on Roblox a
+      // full-map shade covered the picture), so a square frame outside it plus a square with a round hole.
+      const half = z.radius * DOMAIN_FLOOR_FIT * 0.5 * grow;
+      const hole = z.radius * 1.1 * grow;
+      const [l, t, rr, b] = [z.x - half, z.y - half, z.x + half, z.y + half];
+      floor.fillStyle(0x000000, 0.75);
+      floor.fillRect(0, 0, WORLD_W, Math.max(0, t)).fillRect(0, b, WORLD_W, Math.max(0, WORLD_H - b));
+      floor.fillRect(0, t, Math.max(0, l), b - t).fillRect(rr, t, Math.max(0, WORLD_W - rr), b - t);
+      const ring = [{ x: rr, y: z.y }, { x: rr, y: b }, { x: l, y: b }, { x: l, y: t }, { x: rr, y: t }, { x: rr, y: z.y }];
+      for (let i = 0; i <= 32; i++) {
+        const a = -(i / 32) * Math.PI * 2;
+        ring.push({ x: z.x + Math.cos(a) * hole, y: z.y + Math.sin(a) * hole });
+      }
+      floor.fillPoints(ring, true);
+      if (zid && !img) {
+        img = this.add.image(z.x, z.y, "domainfloor").setDepth(-2);
+        this.zoneImages.set(zid, img);
+      }
+      if (img) img.setVisible(true).setPosition(z.x, z.y).setScale(((z.radius * DOMAIN_FLOOR_FIT) / 256) * grow);
+      else floor.fillStyle(0x2a0008, 0.95).fillCircle(z.x, z.y, z.radius * grow);
+      // The edge he keeps the foe in, flickering, and embers rising off the flames.
+      const r = z.radius * grow;
+      floor.lineStyle(2, 0xff2030, 0.45 + 0.25 * Math.sin(now / 90)).strokeCircle(z.x, z.y, r);
+      for (let i = 0; i < 12; i++) {
+        const k = (now / 1400 + i / 12) % 1;
+        const a = i * 2.39996;
+        const ex = z.x + Math.cos(a) * r * (0.92 + 0.1 * Math.sin(i * 7.1));
+        const ey = z.y + Math.sin(a) * r * 0.95 - 22 * k;
+        sky.fillStyle(k < 0.5 ? 0xff5a3a : 0xc01020, 0.8 * (1 - k)).fillCircle(ex, ey, 1.4 * (1 - k) + 0.4);
+      }
+      return true;
+    }
+    if (kind.startsWith("dslash:")) {
+      // Inside CURSED ARENA his punches land as red slashes on the foe, wherever it stands.
+      const a = Number(kind.split(":")[1]) || 0;
+      const t = 1 - z.life / z.maxLife;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const fadeOut = 1 - t;
+      for (let j = -1; j <= 1; j++) {
+        // three parallel cuts, the middle one longest, slashed open quickly then fading
+        const len = (j === 0 ? 48 : 34) * Math.min(1, t / 0.2);
+        const ox = -sin * j * 8;
+        const oy = cos * j * 8;
+        const x0 = z.x + ox - cos * len * 0.5;
+        const y0 = z.y + oy - sin * len * 0.5;
+        const x1 = z.x + ox + cos * len * 0.5;
+        const y1 = z.y + oy + sin * len * 0.5;
+        // a dark edge so the cut stands out on his red floor, the red cut, and a white-hot middle
+        sky.lineStyle(6, 0x1a0004, 0.8 * fadeOut).lineBetween(x0, y0, x1, y1);
+        sky.lineStyle(3.5, 0xff1a2a, fadeOut).lineBetween(x0, y0, x1, y1);
+        sky.lineStyle(1.5, 0xffe6e6, fadeOut).lineBetween(x0 + cos * len * 0.2, y0 + sin * len * 0.2, x1 - cos * len * 0.2, y1 - sin * len * 0.2);
+      }
+      // blood-red flecks thrown off the cut
+      for (let i = 0; i < 6; i++) {
+        const d = 8 + 24 * t * (0.6 + 0.4 * Math.sin(i * 3.7));
+        const fa = a + Math.PI / 2 + (i - 2.5) * 0.5;
+        sky.fillStyle(i % 2 ? 0xff2030 : 0x8a0010, fadeOut).fillCircle(z.x + Math.cos(fa) * d, z.y + Math.sin(fa) * d, 1.2);
+      }
       return true;
     }
     if (kind === "piano") {
@@ -4578,6 +4656,78 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Flowing Blade's skill effects, over the heroes. */
+  /** Flames burst out where a BLAZE SPEAR lands. */
+  private fireBurst(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 20 + Math.random() * 45;
+      this.fireBits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 15, age: 0, life: 0.3 + Math.random() * 0.35, size: 2.5 + Math.random() * 2.5 });
+    }
+  }
+
+  /**
+   * BLAZE SPEAR: the arrow itself (a dark shaft, a white-hot head) wrapped in flickering layers of flame,
+   * shedding flame bits that rise, cool from yellow to red and turn to smoke.
+   */
+  private drawFireArrows(g: Phaser.GameObjects.Graphics, dt: number) {
+    const now = this.time.now;
+    for (const [, s] of this.bullets) {
+      if (!String(s.getData("kind")).startsWith("fxo:firearrow")) continue;
+      const a = s.getData("fire") as number;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      for (let i = 0; i < 6; i++) {
+        const back = 2 + Math.random() * 12;
+        const side = (Math.random() - 0.5) * 5;
+        this.fireBits.push({
+          x: s.x - cos * back - sin * side,
+          y: s.y - sin * back + cos * side,
+          vx: -cos * (30 + Math.random() * 40) + (Math.random() - 0.5) * 20,
+          vy: -sin * (30 + Math.random() * 40) + (Math.random() - 0.5) * 20 - 18,
+          age: 0,
+          life: 0.16 + Math.random() * 0.2,
+          size: 2 + Math.random() * 2.2,
+        });
+      }
+      // the flame wrapped round the arrow: glow, then orange, yellow and a white core, each flickering
+      const flick = (k: number) => 1 + 0.25 * Math.sin(now / 45 + k * 2.3);
+      for (let k = 0; k < 6; k++) {
+        const u = k * 3.2;
+        const px = s.x - cos * u;
+        const py = s.y - sin * u - k * 0.6;
+        const r = (6.5 - k * 0.8) * flick(k);
+        g.fillStyle(0xff3a08, 0.28).fillCircle(px, py, r + 2.5);
+        g.fillStyle(0xff7a12, 0.7).fillCircle(px, py, r);
+        if (k < 4) g.fillStyle(0xffd040, 0.85).fillCircle(px, py, r * 0.6);
+      }
+      // the arrow: shaft and white-hot head
+      g.lineStyle(1.5, 0x3a1608, 0.9).lineBetween(s.x - cos * 14, s.y - sin * 14, s.x, s.y);
+      const hx = s.x + cos * 4;
+      const hy = s.y + sin * 4;
+      g.fillStyle(0xfff6c8, 1).fillTriangle(hx + cos * 5, hy + sin * 5, hx - sin * 3, hy + cos * 3, hx + sin * 3, hy - cos * 3);
+      g.fillStyle(0xffffff, 1).fillCircle(s.x, s.y, 1.6);
+    }
+    // the loose flames: rise, shrink, cool, and end as a wisp of smoke
+    this.fireBits = this.fireBits.filter((f) => (f.age += dt) < f.life);
+    if (this.fireBits.length > FIRE_BITS_MAX) this.fireBits.splice(0, this.fireBits.length - FIRE_BITS_MAX);
+    for (const f of this.fireBits) {
+      f.vy -= 70 * dt; // hot air rises
+      f.vx *= 1 - 3 * dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      const t = f.age / f.life;
+      let col = 0x4a3430;
+      for (const [edge, c] of FIRE_RAMP) {
+        if (t < edge) {
+          col = c;
+          break;
+        }
+      }
+      const smoke = t >= 0.8;
+      g.fillStyle(col, smoke ? 0.35 * (1 - t) / 0.2 : 0.9).fillCircle(f.x, f.y, f.size * (smoke ? 1 + t * 0.4 : 1 - t * 0.55));
+    }
+  }
+
   private drawFlowFx(g: Phaser.GameObjects.Graphics, dt: number) {
     this.flowFx = this.flowFx.filter((f) => (f.age += dt) < (f.kind === "tide" ? TIDE_LIFE : DAWN_LIFE));
     const cam = this.cameras.main;
@@ -5373,7 +5523,7 @@ export class GameScene extends Phaser.Scene {
         this.playFrameList(keys, 55, z.x + Math.cos(a) * z.radius * 0.45, z.y - 6 + Math.sin(a) * z.radius * 0.45, a, 0.5, 0.5, scale, Math.cos(a) < 0);
       }
       if (drawFxZone(floor, sky, z, now)) return;
-      if (this.drawNewZone(state, floor, sky, z, now, fade)) return;
+      if (this.drawNewZone(state, floor, sky, z, now, fade, id)) return;
       if (z.kind === "domain") {
         // Unlimited Void: a circle of endless starfield opens around him.
         const r = z.radius * Math.min(1, 0.3 + age * 2.5);
@@ -5997,6 +6147,7 @@ export class GameScene extends Phaser.Scene {
         if (b.kind === "leafstorm") sprite.setScale(2);
         if (b.kind === "bluebolt") sprite.setScale(1.3);
         if (b.kind.startsWith("fxo:blade") || b.kind.startsWith("fxo:spike") || roach) sprite.setRotation(Math.atan2(b.vy, b.vx));
+        if (b.kind.startsWith("fxo:firearrow")) sprite.setAlpha(0).setData("fire", Math.atan2(b.vy, b.vx)); // drawn as fire by drawFireArrows
         if (roach) {
           // COCKROACH SHOT: a real-looking roach (art/props/roach_N.png, facing right), pivot on its body.
           sprite.setOrigin(ROACH_ORIGIN_X, 0.5).setScale(ROACH_SCALE * (0.85 + Math.random() * 0.3)).setDepth(899);
@@ -6062,6 +6213,7 @@ export class GameScene extends Phaser.Scene {
         if (big) this.cameras.main.shake(180, 0.01);
       }
       if (kind === "firebolt") this.sparks.explode(3, sprite.x, sprite.y); // a small fireball just puffs out
+      if (String(kind).startsWith("fxo:firearrow")) this.fireBurst(sprite.x, sprite.y, 16);
       // Enemy shots burst into sparks when they hit something or get cut down by a melee swing.
       if (kind === "enemy" || kind === "banana" || kind === "boulder" || kind === "slash") this.sparks.explode(5, sprite.x, sprite.y);
       sprite.destroy();
