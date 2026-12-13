@@ -20,6 +20,8 @@ export const MODES = [
 	{ id: "world", name: "Open World", blurb: "Walk the valley with everyone on the server; the cave portal leads to the Ancient Ruins.", online: true },
 ] as const;
 export type ModeId = (typeof MODES)[number]["id"];
+/** Modes that are not open yet (the menu shows COMING SOON..., the server refuses to join them): the dungeons and the Open World. */
+export const CLOSED_STAGES = new Set<string>(["dungeon", "abyss", "heaven", "glitch", "world"]);
 
 /** Matchmaking queues shared by every server (FIND MATCH on the menu). size = players in a full match. */
 export const QUEUES = {

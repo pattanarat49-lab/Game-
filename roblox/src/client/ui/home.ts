@@ -5,7 +5,7 @@
 
 import { TweenService } from "@rbxts/services";
 import { HERO_CLASSES, HERO_IDS, heroClass, heroOf } from "shared/gen/game";
-import { QueueId } from "shared/net";
+import { CLOSED_STAGES, QueueId } from "shared/net";
 import { ASSETS } from "./assets";
 import { border, box, button, corner, cssButton, frame9, hex, label, list, make, pad, PIXEL, portrait, PX, scroller, shadow } from "./kit";
 import { showHeroInfo } from "./heroinfo";
@@ -50,6 +50,7 @@ export class Home {
 	private heroEl: Frame;
 	private heroName: TextLabel;
 	private note: TextLabel;
+	private soon?: TextLabel;
 	private shownFav = "";
 	private spinBadge: TextLabel;
 	private spinScreen?: SpinScreen;
@@ -82,7 +83,7 @@ export class Home {
 		this.mastery(this.stage);
 
 		// The three buttons are painted on the picture: clear hit boxes over them, with a glow on hover.
-		this.hit(this.stage, 455, 635, 240, 125, () => this.act.play("world", false, ""));
+		this.hit(this.stage, 455, 635, 240, 125, () => this.comingSoon());
 		this.hit(this.stage, 710, 600, 425, 155, () => this.showModes());
 		this.hit(this.stage, 1155, 635, 250, 125, () => this.showCharacters());
 
@@ -243,6 +244,31 @@ export class Home {
 		}
 	}
 
+	/** A big "COMING SOON..." over everything (menus included) for a moment: modes that are not open yet. */
+	comingSoon() {
+		this.soon?.Destroy();
+		const t = label(this.gui, "COMING SOON...", 30, "#ffd23f", {
+			AnchorPoint: new Vector2(0.5, 0.5),
+			Position: UDim2.fromScale(0.5, 0.5),
+			Size: UDim2.fromOffset(560, 120),
+			BackgroundTransparency: 0.08,
+			BackgroundColor3: hex("#0a1028"),
+			ZIndex: 50,
+			Name: "ComingSoon",
+		});
+		t.TextStrokeColor3 = hex("#8a5a12");
+		t.TextStrokeTransparency = 0;
+		border(t, "#ffd23f", 4);
+		corner(t, 10);
+		this.soon = t;
+		task.delay(2, () => {
+			if (this.soon === t) {
+				t.Destroy();
+				this.soon = undefined;
+			}
+		});
+	}
+
 	showNote(text: string) {
 		this.note.Text = text;
 		this.note.Visible = true;
@@ -372,10 +398,8 @@ export class Home {
 		let n = 0;
 		{
 			const btns = this.card(grid, n++, "DUNGEON", "BOSS ROOMS", "Ancient Ruins, the Sunken Temple, the Celestial Sanctum and The Rift.");
-			this.cardButton(btns, "CHOOSE", "solo", () => {
-				close();
-				this.showDungeons();
-			}, 1);
+			// Not open yet: tapping shows COMING SOON... (showDungeons is kept for later).
+			this.cardButton(btns, "CHOOSE", "solo", () => this.comingSoon(), 1);
 		}
 		// Matchmaking: players from every server who press FIND MATCH are put in the same game.
 		const queues: { q: QueueId; title: string; tag: string; text: string }[] = [
@@ -400,6 +424,10 @@ export class Home {
 		for (const m of modes) {
 			const btns = this.card(grid, n++, m.title, m.tag, m.text);
 			const count = (m.solo ? 1 : 0) + (m.online ? 1 : 0);
+			if (m.solo !== undefined && CLOSED_STAGES.has(m.solo)) {
+				this.cardButton(btns, "PLAY", "solo", () => this.comingSoon(), 1);
+				continue;
+			}
 			if (m.solo)
 				this.cardButton(btns, m.online ? "SOLO" : "PLAY", "solo", () => {
 					close();
