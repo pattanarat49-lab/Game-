@@ -278,7 +278,8 @@ const GEAR_FIST_FRAMES = 9;
 const GEAR_FIST_EVERY = 0.12; // a new fist this often during FIST BARRAGE
 const GEAR_FIST_FLY = 0.2; // seconds a fist takes to reach the end of the lane
 const GEAR_FIST_SCALE = 0.42; // ~50px long on the map
-const GIANT_STEAM = 16; // puffs of steam rising off him at once
+const GIANT_WISPS = 8; // steam trails rising off him
+const GIANT_WISP_PUFFS = 14; // faint puffs chained along each trail
 const SPIRIT_LIFE = 4; // the buff's 4s (heroes2.ts madara SPIRIT ARMOR)
 const SPIRIT_SCALE = 1; // 64x48 picture: a bit bigger than the hero, its head above his
 const SPIRIT_ALPHA = 0.5; // medium see-through
@@ -1664,27 +1665,30 @@ export class GameScene extends Phaser.Scene {
           }
         }
         if (p.hero === "joyboygiant") {
-          // RUBBER GIANT: steam keeps rising off his body, puffing up, drifting and thinning out as it climbs.
+          // RUBBER GIANT: steam pours off his body and fists in a few continuous wisps. Each wisp is a chain of
+          // many small, very faint puffs sampled along one rising path (older ones higher, wider, fainter), and
+          // the path sways with the time each puff left him, so the trail snakes upward like real vapour. The
+          // low alpha of each overlapping puff blends into a smooth gradient instead of separate blobs.
           const now = this.time.now / 1000;
-          for (let i = 0; i < GIANT_STEAM; i++) {
-            const life = 1.3 + (i % 4) * 0.2;
-            const cyc = now / life + i / GIANT_STEAM;
-            const n = Math.floor(cyc);
-            const t = cyc - n;
-            const h1 = Math.sin((n + 1) * 12.9898 + i * 78.233) * 43758.5453;
-            const r1 = h1 - Math.floor(h1); // where on his body this puff starts (stays put for its whole life)
-            const h2 = Math.sin((n + 1) * 39.346 + i * 11.135) * 24634.6345;
-            const r2 = h2 - Math.floor(h2);
-            const side = r1 < 0.5 ? -1 : 1;
-            const sx = body.x + side * (4 + r2 * 13) * k;
-            const sy = body.y - (6 + r1 * 30) * k;
-            const px = sx + side * t * 7 * k + Math.sin(t * 5 + i) * 3 * k;
-            const py = sy - t * 26 * k;
-            const rad = (1.5 + t * 4.5 + r2 * 1.5) * k;
-            const a = Math.min(1, t / 0.15) * (1 - t) * 0.55;
-            view.bar.fillStyle(0xb8acc8, a * 0.8).fillCircle(px + rad * 0.3, py + rad * 0.35, rad); // shade under the puff
-            view.bar.fillStyle(0xf4f0fa, a).fillCircle(px, py, rad);
-            view.bar.fillStyle(0xffffff, a * 0.9).fillCircle(px - rad * 0.3, py - rad * 0.3, rad * 0.5);
+          for (let w = 0; w < GIANT_WISPS; w++) {
+            const side = w % 2 === 0 ? -1 : 1;
+            const arm = w % 3 === 0;
+            const sx = body.x + side * (arm ? 15 : 3 + (w % 4) * 2.5) * k;
+            const sy = body.y - (arm ? 15 : 14 + (w % 5) * 4) * k;
+            const life = 1.8 + (w % 3) * 0.25;
+            for (let j = 0; j < GIANT_WISP_PUFFS; j++) {
+              const t = (now / life + j / GIANT_WISP_PUFFS + w * 0.37) % 1; // age of this puff, 0 = just left him
+              const born = now - t * life;
+              const rise = 1 - (1 - t) * (1 - t);
+              const sway = Math.sin(born * 2.1 + w * 1.9) * 4 * t + Math.sin(born * 4.7 + w) * 1.5 * t;
+              const px = sx + (side * rise * 7 + sway) * k;
+              const py = sy - rise * 26 * k;
+              const rad = (1.6 + rise * 5) * k;
+              const a = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 1.2) * 0.13;
+              if (a < 0.005) continue;
+              view.bar.fillStyle(0xd8d2e6, a * 0.6).fillCircle(px, py, rad * 1.4); // haze edge
+              view.bar.fillStyle(0xfbfaff, a).fillCircle(px, py, rad);
+            }
           }
         }
         if (skill2?.kind === "rubberpunch") {
