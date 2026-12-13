@@ -36,7 +36,7 @@ const data = new Map<Player, Unlocks>();
 /** Players whose saved data could not be read: they play every hero this visit and nothing is saved. */
 const unreadable = new Set<Player>();
 /** Roblox accounts (lower-case names) that always own every hero (asked by the game's owner). */
-const ALL_HEROES_ACCOUNTS = ["dueldeveloper"];
+const ALL_HEROES_ACCOUNTS = ["dueldeveloper", "robloxboxingteam"];
 /** Left before their data had loaded. */
 const gone = new Set<Player>();
 
